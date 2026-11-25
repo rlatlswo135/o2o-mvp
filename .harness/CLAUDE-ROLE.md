@@ -19,7 +19,7 @@ node .harness/bin/c2h.mjs tool c2h_plan_next <<'JSON'
 JSON
 ```
 
-- 인자 이름은 문서의 이름 그대로다: `story`, `summary`, `directions`([{label,description}]), `design`, `preview`, `needsPlanning`, `requestId`, `review`, `report`, `contract`, `criterion`, `outcome`, `evidence`, `answers`, `proposal`, `taskId`. `c2h_refactor_next`의 두 번째 호출에는 첫 반환의 `taskId`를 쓰고 proposal을 다시 제출하지 않는다. reviewer의 `c2h_refactor_review`는 `taskId`·`review`를 받는다.
+- 인자 이름은 문서의 이름 그대로다: `story`, `summary`, `directions`([{label,description}]), `scope`("product"|"story"|"existing"), `noMockup`, `report`, `response`, `design`, `preview`, `needsPlanning`, `requestId`, `review`, `report`, `contract`, `criterion`, `outcome`, `evidence`, `answers`, `proposal`, `taskId`. `c2h_refactor_next`의 두 번째 호출에는 첫 반환의 `taskId`를 쓰고 proposal을 다시 제출하지 않는다. reviewer의 `c2h_refactor_review`는 `taskId`·`review`를 받는다.
 - 출력은 JSON이다. `Error:`가 나오면 원인을 사용자에게 알리고 임의 우회하지 않는다.
 
 ### 선택이 필요한 도구 — 두 번 호출한다
@@ -27,9 +27,20 @@ JSON
 `c2h_plan_next`, `c2h_design_direction`, `c2h_design_next`(자동 인계가 막혔을 때), `c2h_refactor_next`는 처음 호출하면 `action: "choose"`와 `options`, `token`을 돌려준다.
 
 1. `AskUserQuestion`으로 `options`를 **순서·문구 그대로** 단일 선택으로 묻는다. 텍스트로 묻거나 옵션을 줄이고 바꾸지 않는다. `title`을 질문으로 쓴다.
-2. 사용자가 고른 옵션 문구를 `choice`로, 받은 `token`을 `token`으로 넣어 같은 도구를 다시 호출한다. `c2h_design_direction`은 사용자가 말한 취향·참고 화면을 `notes`로 함께 넘긴다.
-3. 답이 없거나 질문이 닫히면 선택·승인이 아니다. 현재 의무는 `waiting_user`로 두고 사용자 재개를 기다린다. polling·새 세션만으로 질문을 다시 열지 않는다. 승인 선택을 스스로 만들지 않는다.
-4. 두 호출 사이에 스토리·수정안·소스·관점·상태가 바뀌면 오류가 난다. 새 범위를 보여 주고 처음부터 다시 묻는다.
+2. 사용자가 고른 옵션 문구를 `choice`로, 받은 `token`을 `token`으로 넣어 같은 도구를 다시 호출한다. `c2h_design_direction`은 "고른 안에서 거슬리는 것 하나"와 참고 화면을 함께 물어 `notes`로 넘긴다.
+3. 답이 없거나 질문이 닫히면 선택이 아니다. 사용자가 재개할 때까지 기다리고 승인 선택을 스스로 만들지 않는다.
+4. 두 번째 호출이 '바뀌었다'는 오류를 내면 새 범위를 보여 주고 처음부터 다시 묻는다.
+
+### 계획 사전 검토 — `c2h_plan_review`
+
+Pi는 확장이 검토 agent를 직접 실행한다. Claude planner는 같은 지시문으로 읽기 전용 subagent 한 명에게 맡긴다. `c2h_plan_next`는 현재 초안의 검토와 대응이 기록돼 있을 때만 선택지를 돌려준다.
+
+1. `c2h_plan_review`를 `story`만 넣어 부르면 `action: "review"`와 `brief`(지시문 파일 경로), `token`을 돌려준다.
+2. Agent 도구로 subagent를 **한 명만** 실행한다. 읽기 전용 유형(Explore)이고 모델은 이 pane과 같은 등급이다(판단 작업이므로 낮추지 않는다). 프롬프트는 "`brief` 파일을 읽고 그 지시대로 계획을 검토해 보고서 전문만 반환하라" 한 문장이다. 이 대화의 결론이나 원하는 답을 덧붙이지 않는다. 덧붙이면 독립 검토가 아니다. 1절의 "추가 에이전트 금지"에서 이 한 명만 예외다.
+3. 돌아온 보고서 전문을 고치지 않고 `report`로, 받은 `token`을 `token`으로 넣어 다시 호출한다. 보고서를 직접 쓰거나 요약해 넣지 않는다. subagent를 쓸 수 없으면 사용자에게 알리고 멈춘다.
+4. 지적을 story.md에 반영한다(반영하지 않을 것은 이유를 정한다). 초안이 바뀌면 1부터 다시 한다. 끝나면 `response`에 지적별 반영·보류 이유와 남은 위험을 넣어 호출하고, 그 뒤 `c2h_plan_next`를 부른다.
+
+디자인 피드백 왕복 중에는 Stop 훅이 디자이너에게 자동으로 돌려보내므로 이 검토를 강제하지 않는다.
 
 ### 사용자 답이 필요한 도구
 
@@ -41,8 +52,5 @@ Claude는 응답이 끝날 때 하네스 훅이 확인한다. 계획·설계·�
 
 ## 4. 그대로인 것
 
-- 소스·승인·checkpoint 경계, 한국어 응답, 각 역할의 책임과 승인 경계.
-- `ack`는 수신이지 업무 완료가 아니다. 해당 문서가 정한 시점에 정확한 메시지 ID만 한다. 미완료 설계·QA·논의는 수신 뒤에도 공통 의무에 남는다. 독립 리팩터링 요청(`refactor_implement`·`refactor_review`·`refactor_decision`)은 inbox 메시지가 아니므로 ack하지 않는다.
-- refactor의 직접 대화와 reviewer의 리팩터링 리뷰는 완료 스토리의 삭제된 story.md를 요구하지 않는다. FLOW의 **독립 리팩터링**을 따르고 추가 구조 개선은 새 수정안·승인이다.
-
-역할 선택 정책은 FLOW와 동일하다: planner 및 Claude executor 필수, reviewer/designer/QA/refactor 독립 선택이며 selected-but-offline은 오류다. 선택된 quality roles는 승인 시 고정되고 임의로 생략하지 않는다.
+- 소스·승인·checkpoint 경계, 한국어 응답, 각 역할의 책임.
+- `ack`는 수신 표시다. 착수할 때 그 메시지 ID만 한다. 독립 리팩터링 요청(`refactor_implement`·`refactor_review`·`refactor_decision`)은 inbox 메시지가 아니므로 ack하지 않는다.

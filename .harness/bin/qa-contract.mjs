@@ -27,7 +27,10 @@ export function interviewRecord(storyHash, input) {
   return { version: 1, story_hash: storyHash, answers: input };
 }
 
-export function verificationContract(root, story, storyHash, contractFile) {
+// preparing: the contract is being pinned now (c2h_qa_ready). Only then must it say how the product is started and what
+// each required criterion looks like after a failure and after a reload, so QA is not left blocked in the automatic
+// phase. Contracts pinned before this rule keep validating as they were.
+export function verificationContract(root, story, storyHash, contractFile, { preparing = false } = {}) {
   const folder = `.harness/stories/${story}/`;
   check(contractFile === folder + 'qa-contract.json', 'QA contract must be qa-contract.json inside story.');
   const interviewFile = folder + 'qa-values.json', interviewBytes = file(root, interviewFile), interview = JSON.parse(interviewBytes);
@@ -48,6 +51,14 @@ export function verificationContract(root, story, storyHash, contractFile) {
     }
   }
   check(contract.criteria.some(item => item.required), 'QA contract must include a required criterion.');
+  if (preparing) {
+    for (const criterion of contract.criteria.filter(item => item.required))
+      check(text(criterion.after_failure) && text(criterion.after_reload), `Required QA criterion ${criterion.id} needs after_failure (what the user sees when it fails: message, kept input, retry) and after_reload (the state that must remain after a reload or refetch). Write "해당 없음 — 이유" only when the criterion changes nothing.`);
+    if (contract.criteria.some(item => item.method === 'browser')) {
+      const environment = contract.environment;
+      check(environment && typeof environment === 'object' && !Array.isArray(environment) && ['start', 'url', 'data'].every(key => text(environment[key])), 'A QA contract with a browser criterion needs environment { start, url, data }: the command that starts the product, its address and port, and the seed data with how to prepare it. Ask the user now if the story does not say.');
+    }
+  }
   return { story_hash: storyHash, file: contractFile, hash: hash(content), interview: { file: interviewFile, hash: hash(interviewBytes) }, tests,
     ...(contract.criteria.some(item => item.required && item.method === 'browser') ? { browser: true } : {}) };
 }

@@ -184,6 +184,7 @@ function logLines(G, P, x, y, w, max, t0) {
 // Checks, not achievements: each line is something the harness verified for this story.
 function checkLines(G, P, x, y, t0) {
   const { tau } = P, { rounds = null, max = 3, qa = false } = P.outcome ?? {}, lines = [];
+  if (P.outcome?.basis === 'verified_fixes') lines.push([['✔ 검증 ', DIM], ['수정 후 재검토 없이 완료', FGT]]);
   if (P.outcome?.independent === false) lines.push([['✔ 검증 ', DIM], ['독립 검토 생략', FGT]]);
   else if (rounds != null) {
     const dots = Math.max(max, rounds);

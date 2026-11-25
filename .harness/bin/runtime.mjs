@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { ROLES, readLayout } from './layout.mjs';
 import { interviewRecord, verificationContract, validateVerification, qaResults } from './qa-contract.mjs';
 import { sourceManifest, diffManifest, copyProduct } from './evidence.mjs';
-import { deriveWorkflow, deriveWork, workPrompt } from './workflow.mjs';
+import { deriveWorkflow, deriveWork, workPrompt, storyQaSkip } from './workflow.mjs';
 export { ROLES };
 const assistRole = role => role === 'designer' || role === 'qa' || role === 'refactor';
 const QUALITY_ROLES = ['reviewer', 'designer', 'qa', 'refactor'];
@@ -470,9 +470,13 @@ const SUBREQUESTS = {
   c2h_qa_request: ['planner', 'qa', ['story_hash'], []],
   c2h_plan_feedback: ['designer', 'planner', ['story_hash', 'design', 'message'], []],
   c2h_qa_ready: ['qa', 'planner', ['story_hash', 'hash'], []],
+  // The executor's unit gate hands the user's structural doubt to refactor, who edits and returns what changed and why.
+  c2h_unit_refactor: ['executor', 'refactor', ['story_hash', 'message'], ['scope']],
+  c2h_unit_return: ['refactor', 'executor', ['story_hash', 'message'], []],
 };
 const FIELDS = {
   story_hash: value => matches(HASH, value), hash: value => matches(HASH, value), keep_direction: value => value === true,
+  scope: value => value === 'unit' || value === 'story',
   message: value => typeof value === 'string' && Boolean(value.trim()) && [...value].length <= 8000,
   design: value => object(value) && typeof value.file === 'string' && typeof value.preview === 'string' && matches(HASH, value.hash) && matches(HASH, value.preview_hash),
 };
@@ -482,12 +486,52 @@ function subrequest(root, sender, target, story, message) {
   if (!object(body) || typeof body.type !== 'string' || !body.type.startsWith('c2h_')) return;
   check(body.type !== 'c2h_quality_request', 'Quality requests are created by the quality command, not sent.');
   check(Object.hasOwn(SUBREQUESTS, body.type), `Unknown typed request ${body.type}.`);
+  check(!body.type.startsWith('c2h_unit_') || unitCommand, `${body.type} is created by unit-refactor / unit-return, not sent.`);
   const [from, to, required, optional] = SUBREQUESTS[body.type];
   check(sender === from && target === to, `${body.type} must go from ${from} to ${to}.`);
   for (const key of Object.keys(body)) check(key === 'type' || required.includes(key) || optional.includes(key), `${body.type} has unknown field ${key}.`);
   for (const key of required) check(FIELDS[key](body[key]), `${body.type} has invalid or missing ${key}.`);
   for (const key of optional) if (key in body) check(FIELDS[key](body[key]), `${body.type} has invalid ${key}.`);
   check(body.story_hash === storyHash(root, story), `${body.type} names a different story revision; re-read story.md and send again.`);
+}
+
+// Unit gate → refactor: one open request at a time while the executor's story is being implemented. Refactor edits the
+// source with the user in its own pane, so the executor's implementation waits until the return arrives.
+let unitCommand = false;
+function unitSend(root, sender, target, story, body, options = {}) {
+  const message = JSON.stringify(body); textCheck(message, 16000, 'Message');
+  unitCommand = true;
+  try { subrequest(root, sender, target, story, message); } finally { unitCommand = false; }
+  return deliver(root, sender, target, story, message, options);
+}
+function openUnitRequest(root, story) {
+  const returned = new Set(allMessages(root, 'executor').filter(item => messageBody(item)?.type === 'c2h_unit_return').map(item => item.reply_to));
+  return allMessages(root, 'refactor').find(item => item.story === story && messageBody(item)?.type === 'c2h_unit_refactor' && !returned.has(item.id)) ?? null;
+}
+export function unitRefactor(root, story, message, { scope = 'unit' } = {}) {
+  storyCheck(story);
+  return transaction(root, root => {
+    const state = loadState(root);
+    check(state?.story === story && state.phase === 'implementing' && state.approval, 'Only the approved story being implemented can hand a unit to refactor.');
+    check(readLayout(root).roles.includes('refactor'), 'Refactor is not selected; handle the change in the executor pane.');
+    const open = openUnitRequest(root, story);
+    check(!open, `Refactor is still working on ${open?.id}; wait for its unit-return.`);
+    return { id: unitSend(root, 'executor', 'refactor', story, { type: 'c2h_unit_refactor', story_hash: state.story_hash, scope, message }), scope };
+  });
+}
+export function unitReturn(root, id, message) {
+  idCheck(id);
+  return transaction(root, root => {
+    const request = locate(root, 'refactor', id), state = loadState(root);
+    check(messageBody(request)?.type === 'c2h_unit_refactor', 'Not a unit refactor request.');
+    check(openUnitRequest(root, request.story)?.id === id, 'This unit refactor request was already returned.');
+    check(state?.story === request.story && state.phase === 'implementing', 'The story is no longer being implemented; nothing to return to.');
+    const sent = unitSend(root, 'refactor', 'executor', request.story, { type: 'c2h_unit_return', story_hash: state.story_hash, message }, { reply_to: id });
+    archive(root, 'refactor', id);
+    // Refactor already reworked this story's changes with the user, so the first review asks for no separate advice.
+    if (messageBody(request).scope === 'story' && !state.story_refactored) saveState(root, { ...state, story_refactored: true }, state.updated);
+    return { id: sent, reply_to: id };
+  });
 }
 
 // A free-text `send` note: no protocol kind and no typed c2h_* request inside.
@@ -670,7 +714,7 @@ function validateCompletion(root, state) {
   if (state.completion.basis === 'executor_verified') {
     check(state.approval && state.quality_roles && qualityParticipants(root, state).every(role => role === 'refactor') && !state.verification, 'Executor-only completion cannot skip approved correctness checks.');
     check(state.verified_baseline === state.completion.baseline && verifiedFormat(state) === completionFormat(state.completion), 'Executor completion lacks matching implementation verification.');
-    if (!state.request_id) { check(!state.quality_roles.length, 'Pending advisory check prevents completion.'); return; }
+    if (!state.request_id) { check(!qualityParticipants(root, state).length, 'Pending advisory check prevents completion.'); return; }
   }
   const request = reviewRequest(root, state.request_id), response = responses(root, request)[0];
   check(request.story === state.story && !request.cancelled, 'Completed review request is missing or cancelled.');
@@ -809,7 +853,7 @@ export function compactStory(root, story, { summary, approved = false, expectedS
     check(/^# \S/.test(text) && text.split('\n## 한 일\n')[1]?.split('\n## ')[0].trim(), 'Completion summary needs a "# SNNN — title" line and a "## 한 일" section.');
     // result.md with its seal line, then the planner message seal: each step leaves a state a retry can finish.
     const message = locate(root, 'planner', state.completion.message_id), folder = safe(root, '.harness/inbox/planner'), waiting = safe(root, folder, `${message.id}.json`);
-    const stats = { rounds: reviewRounds(root, story), max: MAX_REVIEW_ROUNDS, qa: Boolean(state.verification), ...(state.completion.basis === 'executor_verified' ? { independent: false } : {}) };
+    const stats = completionStats(root, state);
     atomic(root, safe(root, result), `${text.trim()}\n\n<!-- c2h:stats ${JSON.stringify(stats)} -->\n${sealLine(message.id)}`);
     atomic(root, exists(waiting) ? waiting : safe(root, folder, 'processed', `${message.id}.json`), encode({ ...message, compacted: true }));
     clearStory(root, story, message.id);
@@ -820,6 +864,15 @@ export function compactStory(root, story, { summary, approved = false, expectedS
 // The complete screen's record of a finished story: the result.md headline and "한 일" lines, review rounds and whether
 // a QA contract ran. compact-story keeps those counts in result.md, since the messages they come from go with the story.
 const STATS = /\n<!-- c2h:stats (\{[^\n]*\}) -->\n/;
+const BASES = ['reviewed', 'verified_fixes', 'executor_verified'];
+// What the completion rests on, kept in result.md because every other record goes with the story: `basis` tells a
+// reviewed version from fixes completed without a fresh review, `checks` names the roles of the last delivered review.
+function completionStats(root, state) {
+  const request = state.request_id ? reviewRequest(root, state.request_id) : null;
+  const basis = state.completion.basis === 'user_verified_fixes' ? 'verified_fixes' : state.completion.basis;
+  return { rounds: reviewRounds(root, state.story), max: MAX_REVIEW_ROUNDS, qa: Boolean(state.verification), basis, checks: request ? request.checks ?? ['reviewer'] : [],
+    ...(basis === 'executor_verified' ? { independent: false } : {}) };
+}
 export function storyOutcome(root, story) {
   const folder = storyDirectory(root, story), file = safe(root, folder, 'result.md'), main = safe(root, folder, 'story.md');
   const text = exists(file) ? bytes(file).toString() : '', heading = source => source.match(/^# (.+)$/m)?.[1].replace(/^\S+\s+[—–-]\s+/, '').trim() || null;
@@ -828,10 +881,12 @@ export function storyOutcome(root, story) {
   try { stats = JSON.parse(text.match(STATS)?.[1] ?? 'null'); } catch {}
   if (!stats && !text) {
     const state = loadState(root);
-    stats = { rounds: reviewRounds(root, story), max: MAX_REVIEW_ROUNDS, qa: Boolean(state?.story === story && state.verification), ...(state?.completion?.basis === 'executor_verified' ? { independent: false } : {}) };
+    stats = state?.story === story && state.completion ? completionStats(root, state) : { rounds: reviewRounds(root, story), max: MAX_REVIEW_ROUNDS, qa: Boolean(state?.story === story && state.verification) };
   }
   return { name: heading(text) ?? (exists(main) ? heading(bytes(main).toString()) : null), title: heading(text), done,
-    rounds: Number.isInteger(stats?.rounds) ? stats.rounds : null, max: Number.isInteger(stats?.max) ? stats.max : MAX_REVIEW_ROUNDS, qa: stats?.qa === true, ...(stats?.independent === false ? { independent: false } : {}) };
+    rounds: Number.isInteger(stats?.rounds) ? stats.rounds : null, max: Number.isInteger(stats?.max) ? stats.max : MAX_REVIEW_ROUNDS, qa: stats?.qa === true,
+    ...(BASES.includes(stats?.basis) ? { basis: stats.basis } : {}), ...(Array.isArray(stats?.checks) && stats.checks.every(role => QUALITY_ROLES.includes(role)) ? { checks: stats.checks } : {}),
+    ...(stats?.independent === false ? { independent: false } : {}) };
 }
 
 function completionCheckpoint(root, story) {
@@ -869,10 +924,11 @@ function guardStory(state, story) {
 }
 const completionChoices = state => state.approval?.kind === 'fix' && ['implementation_done', 'review_decision'].includes(state.phase);
 // New approvals pin the team; legacy requests retain their original participants.
+// Refactor advises on the first review only, and not at all once it reworked the whole story with the user (story_refactored).
 export function qualityParticipants(root, state, { recheck = false } = {}) {
   const selected = state.quality_roles ?? (state.request_id ? reviewRequest(root, state.request_id).checks : undefined) ?? readLayout(root).roles;
   return QUALITY_ROLES.filter(role => (selected.includes(role) || role === 'qa' && state.verification) &&
-    (role !== 'designer' || state.design) && (role !== 'refactor' || !recheck && !state.request_id));
+    (role !== 'designer' || state.design) && (role !== 'refactor' || !recheck && !state.request_id && !state.story_refactored));
 }
 function saveState(root, state, updated = new Date().toISOString(), effects = []) {
   const saved = { ...state, updated };
@@ -914,8 +970,20 @@ function designPlanning(root, story) {
 }
 // carry: the planner revised the story at the designer's request; the direction the user already chose is kept for the
 // new revision instead of asking again. Only the stored choice moves forward; nothing new is approved.
-export function designDirection(root, story, { choice, note, expectedStoryHash, carry = false } = {}) {
-  check(typeof carry === 'boolean', 'Invalid direction carry flag.');
+// product: the first direction chosen in a project is also its product direction (look, shared frame, density). It is
+// kept outside the story folder so later stories build on it and story cleanup never removes it.
+const PRODUCT_DIRECTION = '.harness/design/direction.json';
+function productDirection(root) {
+  if (!exists(safe(root, PRODUCT_DIRECTION))) return null;
+  const record = json(safe(root, PRODUCT_DIRECTION));
+  textCheck(record.choice, 200, 'Design choice'); textCheck(record.note, 4000, 'Design note'); storyCheck(record.story);
+  return record;
+}
+// existing: the product already has its look before the harness recorded any direction. Its design is kept, so the
+// product record says so and only this screen's composition is the user's choice.
+const EXISTING_PRODUCT = '기존 제품 디자인 유지';
+export function designDirection(root, story, { choice, note, expectedStoryHash, carry = false, product = false, existing = false } = {}) {
+  check([carry, product, existing].every(flag => typeof flag === 'boolean') && [carry, product, existing].filter(Boolean).length <= 1, 'Invalid direction carry flag.');
   if (!carry) { textCheck(choice, 200, 'Design choice'); textCheck(note, 4000, 'Design note'); }
   return transaction(root, root => {
     designPlanning(root, story);
@@ -926,9 +994,24 @@ export function designDirection(root, story, { choice, note, expectedStoryHash, 
       ({ choice, note } = json(file));
       textCheck(choice, 200, 'Design choice'); textCheck(note, 4000, 'Design note');
     }
+    if (product) atomic(root, PRODUCT_DIRECTION, encode({ story, choice, note }));
+    if (existing) {
+      check(!productDirection(root), 'A product direction is already recorded; choose this screen with scope "story".');
+      atomic(root, PRODUCT_DIRECTION, encode({ story, choice: EXISTING_PRODUCT, note: '기존 화면에서 읽은 규칙은 .harness/design/DESIGN.md에 있다.' }));
+    }
     atomic(root, file, encode({ story_hash: current, choice, note }));
     return designStatus(root, story);
   });
+}
+// The options the user compares before choosing: one preview.html in the story folder, each option marked data-variant.
+// Labels alone are not a choice between screens, so the picker opens only when the mockups and the directions match.
+export function designMockups(root, story, count) {
+  check(Number.isInteger(count) && count >= 2 && count <= 3, 'Mockup count must be 2 or 3.');
+  const file = safe(root, storyDirectory(root, story), 'preview.html'), shown = path.relative(projectRoot(root), file).split(path.sep).join('/');
+  check(exists(file), `시안이 없다: ${shown}에 방향마다 화면을 하나씩 만들고 각 화면에 서로 다른 data-variant="…"를 붙인 뒤 다시 호출한다. 글로 된 방향만으로는 선택창을 열지 않는다.`);
+  const content = bytes(file), variants = [...new Set([...content.toString().matchAll(/\bdata-variant\s*=\s*["']([^"']+)["']/g)].map(match => match[1]))];
+  check(variants.length === count, `${shown}의 시안은 ${variants.length}개(data-variant 값 기준)인데 방향은 ${count}개다. 방향마다 시안 하나가 있어야 사용자가 화면을 보고 고를 수 있다.`);
+  return { preview: shown, hash: hash(content), variants };
 }
 export function designReady(root, story, { design, preview, needsPlanning = false } = {}) {
   check(typeof needsPlanning === 'boolean', 'Invalid requirements-review flag.');
@@ -946,7 +1029,8 @@ export function designReady(root, story, { design, preview, needsPlanning = fals
   });
 }
 export function designStatus(root, story) {
-  const result = {}, current = storyHash(root, story);
+  const result = {}, current = storyHash(root, story), product = productDirection(root);
+  if (product) result.product = product;
   for (const [key, filename] of [['direction', 'design-direction.json'], ['ready', 'design-ready.json']]) {
     const file = recordFile(root, story, filename);
     if (exists(file)) { const record = json(file); if (record.story_hash === current) result[key] = record; else if (key === 'ready') result.stale = true; }
@@ -986,7 +1070,7 @@ export function qaInterview(root, story, answers, { expectedStoryHash } = {}) {
 
 export function qaReady(root, story, contract) {
   return transaction(root, root => {
-    const state = designPlanning(root, story), record = verificationContract(root, story, state.story_hash, contract);
+    const state = designPlanning(root, story), record = verificationContract(root, story, state.story_hash, contract, { preparing: true });
     atomic(root, recordFile(root, story, 'qa-ready.json'), encode(record));
     return record;
   });
@@ -999,6 +1083,17 @@ export function qaStatus(root, story) {
   if (record.story_hash !== storyHash(root, story)) return null;
   validateVerification(root, story, record);
   return record;
+}
+
+// Selected roles for one story: the user's per-story QA skip in story.md drops QA unless a QA contract is already pinned.
+export function qaSkipped(root, story) {
+  if (!story) return false;
+  const file = safe(root, '.harness/stories', story, 'story.md');
+  return exists(file) && storyQaSkip(fs.readFileSync(file, 'utf8')) && !qaStatus(root, story);
+}
+export function storySelected(root, story) {
+  const roles = readLayout(root).roles;
+  return qaSkipped(root, story) ? roles.filter(role => role !== 'qa') : roles;
 }
 
 function workspaceInfo(root, request, verification) {
@@ -1135,7 +1230,7 @@ export function handoff(root, story, { approved = false, expectedStoryHash, desi
     // New UI approvals pin browser QA; existing approvals return above without retroactive requirements.
     const verification = qaStatus(root, story);
     if (verification) check(expectedQaHash === verification.hash, 'QA contract changed or was not included in scope approval; present it and ask again.');
-    const selected = readLayout(root).roles;
+    const selected = storySelected(root, story);
     if (verification) check(selected.includes('qa'), 'Approved QA contract requires a selected QA role.');
     if (pinned && selected.includes('qa')) check(verification?.browser === true, 'Composite design handoff requires a browser QA criterion and selected QA role.');
     const quality_roles = QUALITY_ROLES.filter(role => selected.includes(role) && (role !== 'designer' || pinned));
@@ -1149,6 +1244,40 @@ export function handoff(root, story, { approved = false, expectedStoryHash, desi
     state.approved_source ??= approvalSource(root, story);
     saveState(root, state, undefined, pending.length ? [] : [[messagePath(message), encode(message)]]);
     return id;
+  });
+}
+
+// The user takes an implementation approval back before any review: the story returns to unapproved planning, where its
+// scope can change and be approved again. Product source must be what it was at approval, so no half-made change is
+// left without an owner; the approval, its handoff and the design request that would hand it off again are removed.
+export function withdraw(root, story, { approved = false, note } = {}) {
+  storyCheck(story); check(approved === true, 'Explicit user approval is required to withdraw an implementation approval.');
+  textCheck(note, 16000, 'Withdrawal note');
+  return transaction(root, root => {
+    const before = loadState(root);
+    check(before?.story === story, 'Only the active story can be withdrawn.');
+    let limitation;
+    if (before.approval) {
+      check(['planning', 'implementing', 'implementation_done', 'blocked'].includes(before.phase) && !before.request_id && !openReviews(root).length, 'A reviewed story is finished, not withdrawn: complete it or ask the user (FLOW: 자동 완료가 막혔을 때).');
+      const open = openUnitRequest(root, story);
+      check(!open, `Refactor still holds unit request ${open?.id}; wait for its unit-return before withdrawing.`);
+      const source = before.approved_source;
+      if (matches(HASH, source?.baseline)) check(sourceFingerprint(root, source.fingerprint) === source.baseline, `Source changed since the approval; revert this story's changes first (changes ${story} lists the paths) or finish the story.`);
+      else limitation = 'No approval source was recorded; confirm by hand that no change of this story remains in the source.';
+      saveState(root, { story, story_hash: before.story_hash, phase: 'planning', note: `User withdrew the implementation approval: ${note}`, ...(before.planning_from ? { planning_from: before.planning_from } : {}) });
+    } else check(before.phase === 'planning', 'This story has no implementation approval to withdraw.');
+    // Idempotent cleanup: an interrupted withdrawal is finished by running it again.
+    const removed = [];
+    for (const [role, stale] of [['executor', item => item.kind === 'implementation_request'], ['designer', item => messageBody(item)?.type === 'c2h_design_request']])
+      for (const item of allMessages(root, role)) if (item.story === story && stale(item)) {
+        for (const folder of ['', 'processed']) fs.rmSync(safe(root, '.harness/inbox', role, folder, `${item.id}.json`), { force: true });
+        removed.push(item.id);
+      }
+    fs.rmSync(approvedRecord(root, story), { force: true });
+    fs.rmSync(safe(root, storyDirectory(root, story), 'records', 'approved'), { recursive: true, force: true });
+    for (const name of [`verified-${story}.json`, `approved-${story}.json`]) fs.rmSync(safe(root, '.harness/baselines', name), { force: true });
+    for (const record of workRecords(root, 'executor')) if (record.story === story && record.kind !== 'discussion') fs.unlinkSync(workRecordFile(root, 'executor', record.key));
+    return { story, phase: 'planning', withdrawn: Boolean(before.approval), removed, ...(limitation ? { limitation } : {}) };
   });
 }
 
@@ -1392,7 +1521,12 @@ export function requestReview(root, story, expected = {}) {
     if (state.verification) check(expected.checks?.includes('qa'), 'QA contract requires QA participation in frozen review.');
     if (expected.checks) {
       check(expected.checks.some(role => role !== 'refactor') || qualityParticipants(root, state).every(role => role === 'refactor'), 'Refactor advice cannot replace the existing quality checks.');
-      if (state.quality_roles) check(qualityParticipants(root, state, { recheck: expected.recheck }).every(role => expected.checks.includes(role)), 'Review cannot omit approved quality roles.');
+      if (state.quality_roles) {
+        // A fix recheck goes to the correctness roles the fixes concern (QA is always kept by its contract, above);
+        // every other request needs the whole approved set.
+        const approved = qualityParticipants(root, state, { recheck: expected.recheck });
+        check(expected.recheck ? expected.checks.every(role => approved.includes(role)) : approved.every(role => expected.checks.includes(role)), 'Review cannot omit approved quality roles.');
+      }
       check(state.approval && state.verified_baseline && sourceFingerprint(root, verifiedFormat(state)) === state.verified_baseline, 'Verify the approved implementation before requesting combined checks.');
       check(!expected.checks.includes('designer') || state.design, 'Design QA requires an approved design contract.');
     }
@@ -1580,6 +1714,8 @@ export function checkpoint(root, story, phase, note, options = {}) {
       done: ['done'], blocked: PHASES,
     };
     check(!state.phase || allowed[state.phase].includes(phase), `Invalid checkpoint transition: ${state.phase} → ${phase}.`);
+    if (phase === 'planning') check(!state.approval, `The approved story cannot return to planning with its approval; the user withdraws it with: node .harness/bin/c2h.mjs withdraw ${story} --approved --note 'reason'.`);
+    if (state.phase === 'implementing' && phase === 'implementation_done') check(!openUnitRequest(root, story), 'Refactor still holds a unit request; wait for its unit-return before finishing the implementation.');
     if (phase === 'done' || state.phase === 'blocked' && phase !== 'blocked') check(approved, 'Explicit approval is required for completion or blocked recovery.');
     const open = openReviews(root);
     check(!open.length || (open.length === 1 && open[0].story === story && ['reviewing', 'review_ready', 'blocked'].includes(phase)), 'An open review prevents this transition.');
@@ -1648,7 +1784,7 @@ export function checkpoint(root, story, phase, note, options = {}) {
       const format = pending[0]?.fingerprint ?? (manualFixes ? verifiedFormat(state) : currentFormat());
       const baseline = sourceFingerprint(root, format);
       check(pending.length <= 1 && pending.every(data => data.story_hash === state.story_hash && data.baseline === baseline), 'Conflicting planning request; inspect interrupted completion.');
-      const message = pending[0] ?? newMessage('executor', 'planner', story, '스토리 완료가 기록됐다. 이 스토리에서 무슨 작업을 했는지만 records/result-draft.md에 짧게 쓴다(# 제목은 사용자가 얻은 결과 한 줄, ## 한 일, 필요하면 ## 바뀐 파일). 저장하면 result.md로 확정되고 나머지 스토리 파일은 지워진다. 그 뒤 사용자의 다음 스토리 요청을 기다린다. 다음 스토리를 먼저 계획하지 않는다.', { kind: 'planning_request', approved: true, consolidation_required: true, story_hash: state.story_hash, baseline, fingerprint: format });
+      const message = pending[0] ?? newMessage('executor', 'planner', story, '스토리 완료가 기록됐다. 실행자가 쓴 records/result-draft.md를 읽고 그대로 c2h_story_next로 확정한다(틀린 곳만 고치고, 파일이 없을 때만 직접 쓴다: # 제목은 사용자가 얻은 결과 한 줄, ## 한 일, 필요하면 ## 결정과 한계(3줄 이내)·## 바뀐 파일). 확정하면 result.md만 남고 나머지 스토리 파일은 지워진다. 그 뒤 index.md의 예정 스토리 중 다음 것 하나를 제안하고 사용자의 답을 기다린다. 답 없이 계획을 시작하지 않는다.', { kind: 'planning_request', approved: true, consolidation_required: true, story_hash: state.story_hash, baseline, fingerprint: format });
       if (!pending.length) effects.push([messagePath(message), encode(message)]);
       state = { ...state, completion: { baseline, fingerprint: format, message_id: message.id, basis: executorOnly ? 'executor_verified' : manualFixes ? 'verified_fixes' : 'reviewed',
         ...(message.consolidation_required ? { consolidation_required: true } : {}) } };
@@ -1842,7 +1978,8 @@ function projectWork(root, role, state, { running } = {}) {
   const requests = ['designer', 'qa'].flatMap(target => allMessages(root, target));
   const feedbackApplied = ownMessages.filter(item => messageBody(item)?.type === 'c2h_plan_feedback' && !item.pending && feedbackAnswered(state.checkpoint, item)).map(item => item.id);
   const quality = ['reviewing', 'review_ready', 'review_decision'].includes(state.phase) && state.checkpoint?.request_id && state.request?.checks ? batchStatus(root, state.checkpoint.request_id, false) : null;
-  const facts = { role, state, selected: readLayout(root).roles, messages: ownMessages, preparations, quality, returnedFeedback, feedback, feedbackApplied, requests, reviewResponded: Boolean(state.request && !state.request.checks && responses(root, state.request).length), drafts: savedDrafts(root, role, state) };
+  const unitOpen = state.story && state.phase === 'implementing' ? openUnitRequest(root, state.story) : null;
+  const facts = { role, state, selected: storySelected(root, state.story), unitOpen, messages: ownMessages, preparations, quality, returnedFeedback, feedback, feedbackApplied, requests, reviewResponded: Boolean(state.request && !state.request.checks && responses(root, state.request).length), drafts: savedDrafts(root, role, state) };
   const workflow = deriveWorkflow(facts);
   const session = currentSession(root, role);
   const obligations = deriveWork(facts).map(task => {

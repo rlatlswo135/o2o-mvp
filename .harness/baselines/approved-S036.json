@@ -1,0 +1,826 @@
+{
+  "fingerprint": "files-v3",
+  "baseline": "b2d661552947b3976e0df99cdf6508086c219d0ff2581507b36fe646472bc7e8",
+  "files": {
+    ".gitignore": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "fb7180e2a5cd3f223d2d5ef249e12f39b8454f2416c63a28ca6d277ff4c61517"
+    },
+    ".husky/pre-commit": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "aad3507759b5b03c40f17cb27ca0e2203edebcd8820c48addadc16104b1e011c"
+    },
+    "client/.cta.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "17e5d4837b0cbad64efb7692907b0d8a7c55f5cacc0a295c3d1836f398046720"
+    },
+    "client/.env.example": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "29e08532ab250b48b2d98dea8ec2ccde5833b6b05531095f91de854d5904dcb6"
+    },
+    "client/.vscode/extensions.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "37415f03ff294ee9ffde28fbb7ccf51c0d79e0ad07706c7ba8d803a310be3569"
+    },
+    "client/.vscode/settings.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "d15f4ca47c3239250e97e197f771effa73ad4f5b8057f0c98ed136e7635fc749"
+    },
+    "client/.zed/settings.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "259b9e4bf72d0d2089cab5a9cc1cebe4b9276063d23b3a03908e0bb252ff80ee"
+    },
+    "client/index.html": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "69f42acf2dd1976ac54e74db87a6cf7fe9282c660d93e3d2d94ed6089463ddcb"
+    },
+    "client/package.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "0128c26d47550ac092ef80d745a5f4d66f50f79cb156fdc3dafdd48799a8801e"
+    },
+    "client/pnpm-lock.yaml": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "887d9820c95e0a350888d8f0ed1f5ccc28928299552abd5f6127cd9f831d5cd2"
+    },
+    "client/src/_dev/dev-stylex-inject.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "33b9f3b57a40600a066402934909771cd5e9b6b1af80cb86d763d291f63d43eb"
+    },
+    "client/src/_dev/tanstack-router-devtools.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "963af631cb9a8f7f14e1fff86c92a622042541d852c669f4de7b622e08218a2c"
+    },
+    "client/src/features/auth/login-page.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "631f1f43b7e78c21eb265353a5e1a4e0a6a5c1277fcba054d5db1e9030baecd7"
+    },
+    "client/src/features/customers/customer-list.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "4e37b70776d6136b25a5d00df626138f227c23bd47dfc5e64f0f15383fbc13e2"
+    },
+    "client/src/features/customers/customers-page.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "70947e96b373c4597ff67513b002edfc68c544b953bbb51e0d877dcb23adb8dd"
+    },
+    "client/src/features/customers/customers.api.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "27fbc492b02c686b7604550a96b37564cd5e4b6a1c1164a2b30407dfa01b0a81"
+    },
+    "client/src/features/customers/customers.test.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "66438671a62c90550280d9cc5ceabd7a28568d0221002b1591f76cc3d1d010a6"
+    },
+    "client/src/features/customers/forms/create-customer-form.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "df1048c8ef8c44805a2caf0be7c77d6fd54dbab69f01258d0c64406d4cb5f661"
+    },
+    "client/src/features/customers/forms/customer-form.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "56312b9c6860754754e4694990f6d687babb2ced90005810b01be332f7e64357"
+    },
+    "client/src/features/customers/forms/edit-customer-form.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "5115d9b6199fde40217d1179a5e7af488a7575475bb48d9811e51c6e052d3fa6"
+    },
+    "client/src/features/reservations/forms/cancel-reservation-form.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "ecdbcbd6f06a61d6e4058460b50d8a3f1a3720106b6ddb4cdabe3234657a5aaa"
+    },
+    "client/src/features/reservations/forms/create-reservation-form.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "b212c2e1f40d910440ea2ee52351d2478f89c1524ce832bf8c3b32277d49bcbb"
+    },
+    "client/src/features/reservations/forms/edit-reservation-form.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "25fb6ba7040687963f7f42d59d85b8fc3bbc0b60519e36d8bdcb79204c7c7ed7"
+    },
+    "client/src/features/reservations/forms/reservation-form.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "6fefd3c6e682d80b266fe6bd963051531ded0b4c529f40d2022ffffdc0210e7a"
+    },
+    "client/src/features/reservations/forms/reservation-sheet-frame.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "2c0eba6dcc82dd6a152b832dfad55dfa8b0d515d20027ed7cfe45c78ab15ec58"
+    },
+    "client/src/features/reservations/forms/treatment-checklist.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "15808de3fac402490c506f9155ae3b02061814fbb361237df53023afac080146"
+    },
+    "client/src/features/reservations/reservation-date-bar.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "19d007099064b459212e9003fa3c16f0d49a1cec23daf68072916b1576eb4530"
+    },
+    "client/src/features/reservations/reservation-list.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "3bb21f92047c8ba2a17ed8698d16e0191f8a17c7581fe0e74c4b2483b2a66a11"
+    },
+    "client/src/features/reservations/reservations-page.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "e542de7e6c2a6eba68f1cd1c2859363772ea029626dafa158253fecba382633e"
+    },
+    "client/src/features/reservations/reservations.api.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "052b5e3cbfaad67774b654239809fd2bdf61db94944a6e2b273c510f3b4e7bbc"
+    },
+    "client/src/features/reservations/reservations.schema.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "f91bc369dced2b6acf518ea79bb7568655f536edf553dcfcb127f049d3bdfc24"
+    },
+    "client/src/features/reservations/reservations.util.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "63e056b791428f16d61c6ba417f28fc5a063ea66da3d0f48030024660c64b91d"
+    },
+    "client/src/features/treatments/forms/create-treatment-form.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "62569c2ed278ad844ea4d5fbe4f39b9566ef3746d6f61975e67b1a41d3eca458"
+    },
+    "client/src/features/treatments/forms/treatment-form.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "7794b22e5b331b8f81c8fb649aa5943e68a1fc925cebb64d480d924a250aff05"
+    },
+    "client/src/features/treatments/treatment-list.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "7f0bc9b251211072b6d8c73b9c3857920f52191e314325fff90503675ecbaca7"
+    },
+    "client/src/features/treatments/treatments-page.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "42475a46492a06eb01a47893afad3b772021572b8d4d4594e37de67c06e81173"
+    },
+    "client/src/features/treatments/treatments.api.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "d38625ea010b4e6e013982703ab3cb9aa7ab4aa2d26da3e00af1a387da705662"
+    },
+    "client/src/features/treatments/treatments.schema.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "b126a365a3f6b85fe37f6d97436a5687b2250ee1f6436a8d358e4a22911771b8"
+    },
+    "client/src/features/treatments/treatments.test.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "dacba86d8380a95a29cd427fbabbb58d35ad7e747e800fc47b95529cc165a312"
+    },
+    "client/src/main.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "0f9eae79496d3e3095f95252162397600cb2105c7e290830a758b90c2f098818"
+    },
+    "client/src/router.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "b9b591357aae46bd3e7b8e1bfbb0ab4afa2669f548de8c1dc904568070d9d490"
+    },
+    "client/src/routes/__root.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "5cc6f9c998f0485e636cc70595207f847c18e696ee870096caf5f9bbc10f768c"
+    },
+    "client/src/routes/_app.customers.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "6c68eaf0b7121f88f7563ef010ff00cae584b99065dab99c29e8a9375522d03e"
+    },
+    "client/src/routes/_app.reservations.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "0c52b22689be3334edb6be1a769b00554f0b92ad688f2067d7d812e38b70b005"
+    },
+    "client/src/routes/_app.treatments.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "5bf483239fd363de202950e8d5dc3978f252bd83d89af9f4d272af169f0784b2"
+    },
+    "client/src/routes/_app.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "db89dc69006ac7056fde215906d3b0fa0df21c3f8ce8ecb4185aaff0127f4dac"
+    },
+    "client/src/routes/index.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "8639cec3c4e24542b7df65ed184cc9576f6e1f760b87e47ba035bb87205b3ac7"
+    },
+    "client/src/routes/login.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "c92721c533ac62f6cce6826a03a06c2fdaad25a88df89d83394f33d143aecdf0"
+    },
+    "client/src/routeTree.gen.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "1c6c6fcc5531bc6caf5201e505be76b40588cde70fe76a39c0ff92921f3e9c06"
+    },
+    "client/src/shared/api/api.test.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "8c83f6b844cbcef16d6efacc36be7a335da6631ffbb5d8a2c3531efe1b5e67d8"
+    },
+    "client/src/shared/api/api.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "b7a2349e05ec2ea01d733a92fa7e8f608a5efbea7850fa576ed066a487b9467a"
+    },
+    "client/src/shared/brand/brand.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "5fc969d39b883e461a9b999bb83953444549c4147a02c5ff1ceb800c360a94c6"
+    },
+    "client/src/shared/format/phone.test.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "e2cf64ceef6c91573ae9fa3d108c7f26d59dd003d9688d629dad4c0f2cbc129a"
+    },
+    "client/src/shared/format/phone.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "f8a6ebe1af32f09c3a6e78fb20834e66b385285c30b1d11f91d68b6df43d1b3c"
+    },
+    "client/src/shared/ui/amount-field/amount-field.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "7c2088afe46779df965f5837de16a78ffad12a501a08134c549c6c2bf5c5883b"
+    },
+    "client/src/shared/ui/amount-field/amount-field.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "b3056e1abcabac794d1af63c97256562a9ec32d710091b223d008de541480906"
+    },
+    "client/src/shared/ui/amount-field/amount-field.util.test.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "ef764708321ee736b5dc38354db32f26ef75cb4845cd5c36bd31236452e51d0c"
+    },
+    "client/src/shared/ui/amount-field/amount-field.util.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "304d37c6c22b5a6d1fcbebee7900fec06190d021a2ae89fd45715ecca4a41dc8"
+    },
+    "client/src/shared/ui/badge/badge.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "d287486a9958f2175ac6a74e6ff6662bad026fcec653a45fc473d4a013eb3d92"
+    },
+    "client/src/shared/ui/badge/badge.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "b0e75c13ad86c44de1b215d84ff8b33f8937a5076ce92187a16d96483730fb27"
+    },
+    "client/src/shared/ui/button/button.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "73099eb6c0d51b13ccb9eb36c42a1409c09762d0e792d8829e2badd755640498"
+    },
+    "client/src/shared/ui/button/button.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "7cec4e28c5c60dfba7c78881f6bbedf89754c81c8869c381e6295dbcc9d56a4d"
+    },
+    "client/src/shared/ui/choice/choice.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "600f43e95ce3eeea3987611018fc746afbca65e474ca0facc38b1c3f8a803337"
+    },
+    "client/src/shared/ui/choice/choice.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "6b8ebca58c46fa95c54a107af39779aeafa4c1be9728a1ec59f41748df5ddb61"
+    },
+    "client/src/shared/ui/data-table/data-table.engine.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "c8da8f22a96d3b0844cc7c4d88665b035fd5dac0a6feacadcea7f79262537444"
+    },
+    "client/src/shared/ui/data-table/data-table.state.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "eca366b1080964dea329213f00589de1149e8e11ad91a30f360f81c3458611ec"
+    },
+    "client/src/shared/ui/data-table/data-table.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "96e5cb46aa58995f17be5984a2967376cec33c9c7880fac24e2b8e9a4e0ca9f6"
+    },
+    "client/src/shared/ui/data-table/data-table.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "abb94c50d59a83170a0b7c54872a3ad4466b02aed6d29582c975d028cb6a362c"
+    },
+    "client/src/shared/ui/dialog/dialog.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "03f668d53e4d0585ce3ea38d95478ae90522e88995acf69e0a320176332b0e45"
+    },
+    "client/src/shared/ui/dialog/dialog.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "bc7266253d41b67e38d4d569232a1b1c5b1c86f92448c91079122222238a166b"
+    },
+    "client/src/shared/ui/empty-state/empty-state.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "5a79029f185345691eb4bacc78e04312a4485d10d337c63c3ec817d5bff1fe2d"
+    },
+    "client/src/shared/ui/empty-state/empty-state.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "fa1bdcb1299e70b7ddb676e27e6e23c368f4063be737f97194fe547a7ab44978"
+    },
+    "client/src/shared/ui/error-state/error-state.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "fe5a734d5333c0c7b5f5f268ba6550bb6c372fc5221707521d6e9dbcbb7b57b0"
+    },
+    "client/src/shared/ui/error-state/error-state.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "cf5e258d7f6852fb617d20143b915dff524ded654deb88f74e5903bcbf90a1b5"
+    },
+    "client/src/shared/ui/error-state/retry-error-state.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "ff43fa11c8312d59e6831f0f9f352cd19a665fc2bffa3eb0c4f32a702a30828f"
+    },
+    "client/src/shared/ui/error-state/retry-error-state.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "74870d809b6885b7eb15cb197382f205288146febe6e9f6b68924ac4f800bd6c"
+    },
+    "client/src/shared/ui/field/field.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "d41ebe057d5a9641d03480f9125f5a115c620d6768c36a4e4e57ec67c40d3057"
+    },
+    "client/src/shared/ui/field/field.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "65a2a54e31613943e915e2b3123863b26fdfd710568ac8f2c358f51f75d89f7f"
+    },
+    "client/src/shared/ui/index.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "c50610e789e3bcd99424f7718c999c08985a2a301ad1e2a9f5f75aa4e413d59e"
+    },
+    "client/src/shared/ui/input/input.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "34291c1d00d83db8faab793f5fca681b78e5f277268a3cb05521874555b049fe"
+    },
+    "client/src/shared/ui/internal/control-styles.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "9d0c52eb9f31b53e614559260741cea5f9a130332281269fd75b9516b1e4d94b"
+    },
+    "client/src/shared/ui/internal/scroll-lock.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "061215eacc870ae4b4a72ffbbbd59b4abeec2bb322bdfa4b09bd0da19b1e2e06"
+    },
+    "client/src/shared/ui/notice/notice.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "0cbd0dcd7271a80d6ab344f65ad1d6f6af4e893537611b1c71c0cbc59439aba7"
+    },
+    "client/src/shared/ui/notice/notice.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "ffb382af2944d2f8a8c2395534794386e68c53390b42d7577ac9c3d36be27413"
+    },
+    "client/src/shared/ui/segmented-control/segmented-control.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "a20214b55220f1bf98010cc0e15d5068682082117ddc6d97d6a1cd281ac719d3"
+    },
+    "client/src/shared/ui/segmented-control/segmented-control.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "669522c703778d4bd7480237bec9d08b00af21555885a92332da5232260ec5d1"
+    },
+    "client/src/shared/ui/select/select.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "b88b137455567d4893254ada139d542acccb4838eae0c77e2fc046ce45417164"
+    },
+    "client/src/shared/ui/select/select.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "a4f51ec10c15b13ba202761d3eb07cfa9b5f6009e4e87c2aa1031a545ffdefe7"
+    },
+    "client/src/shared/ui/sheet/sheet.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "3f0d78a5a8128663a85e38222ad53467e2c9c9ce37f4b5de56f9129ca69f850a"
+    },
+    "client/src/shared/ui/sheet/sheet.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "d3abcfd88b52f981105c0c015fb32ba32fa0bec777dcd99f95bba53ce73e1b01"
+    },
+    "client/src/shared/ui/skeleton/skeleton.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "6995e85ca5c0929653c69ee5145f7481892eb856ed57cd1cc739071ce7c4125c"
+    },
+    "client/src/shared/ui/skeleton/skeleton.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "b921e3b31a66b7b0a4c285a11a7e6a45ef24b3d9a7941e1fccda8ab64180fda4"
+    },
+    "client/src/shared/ui/table/table.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "2720bb2810776bfc107665c6d4d2c9956439633887addb6b3f671a7b210b81ba"
+    },
+    "client/src/shared/ui/table/table.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "a61798d42fb50e3b4b18aee89cad5d29a76351923840c684f898fd57da925506"
+    },
+    "client/src/shared/ui/textarea/textarea.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "c8bbd9b96b21961cbce04dca313b92e19711fa097a348a419f7d94ccc46ef55a"
+    },
+    "client/src/shared/ui/textarea/textarea.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "835735cbfd443ac4e083f4e228fbafdd77f6ffa751e72900e6dc310d910f001c"
+    },
+    "client/src/shared/ui/theme.stylex.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "e283b04ec15d74760b01ba115d60c3493c581655b043ef62830fc691a6fab9a3"
+    },
+    "client/src/shared/ui/toast/toast.test.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "cdd9a3bf6a54c256c1d5290da580d387c4197f0e56e5ee7ab404b773bdbbba9e"
+    },
+    "client/src/shared/ui/toast/toast.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "3edd3fa452e1077d4fadc17b3a832f85f03ed21949806998514058bf392ba2ca"
+    },
+    "client/src/styles.css": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "1d3e573f2065fa216dd0c4150a11431dc154218cf4c927a68be3439713804bd4"
+    },
+    "client/tsconfig.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "0a8d455670bfe1f97f8d0936bc35e595a993c6d0661d1bd59370b47c51581383"
+    },
+    "client/vite.config.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "5086e8604761fd2b5796639386d41d357295e4dc5d5688ecf5abc4c2d85ce870"
+    },
+    "docs/v1-spec.md": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "4136f8930d31f25a7b091944cca6001f18825b540f643bbd5a34c6bb4c771820"
+    },
+    "lint-staged.config.js": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "a3be3f31d3c476b20bb2283e1fde32f37219601f002a5f4eabdb94e1be4d3f96"
+    },
+    "package.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "20710b92d9468b5097ff656d435217d19e332b85a9738a580e530a6845669b5d"
+    },
+    "pnpm-lock.yaml": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "94dff740da507a8bc3417c28ba00bde97965571630fa859769186e2cd9ba8f5d"
+    },
+    "pnpm-workspace.yaml": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "2936f831ca0c97b99a8166ba032fa8d51848d46b3bd511fd72ecc35cdf922a87"
+    },
+    "server/db/index.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "ed5638d04ea4e3714f193c35060464a2f145d4b18c807dc1ccb0c959fd5cc58b"
+    },
+    "server/db/migrations/20261008092356_tricky_salo/migration.sql": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "63b5409be00c70785f88d6d9d0170b01fe34edcf75a5b21281cb65ce3d193dd0"
+    },
+    "server/db/migrations/20261008092356_tricky_salo/snapshot.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "713a9f9124abed3108a8e6a70bcbd195fd6b2f89da45d1eae15fbac69d318840"
+    },
+    "server/db/migrations/20261015064501_bitter_thundra/migration.sql": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "d0ccbca529d9d52c94b11bbfd6f8f91725aff9964190334191bd4e9270066fcf"
+    },
+    "server/db/migrations/20261015064501_bitter_thundra/snapshot.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "996656f3c44b2332b258c5581c6c46085db8e616fc1c797cd306c58d3f3cd246"
+    },
+    "server/db/migrations/20261026055322_workable_wrecker/migration.sql": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "bb7a743c9db77c14664dafa1d7d46c10d09213f72b743741f6f500e0fee9520f"
+    },
+    "server/db/migrations/20261026055322_workable_wrecker/snapshot.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "ebbf6c7fa6c153071bbad6b279836aa684429a20f314326c161701e16d6dddcd"
+    },
+    "server/db/schemas/customers.schema.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "ac22cd60384c41a12dafdb075eb4b4fc4b3e306480aaa484c1d183a13252865f"
+    },
+    "server/db/schemas/index.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "ca95f7cb83af430977610e6f4df11500add554d5b45a56b247e868e0d5422fb0"
+    },
+    "server/db/schemas/reservations.schema.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "ef189d418876348e57836e1795283632281dc17608ec07b5aaa21ff0ca97384b"
+    },
+    "server/db/schemas/treatments.schema.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "dde55211f3d88271135c40333e9d81abca131cfadd81e99e5bf6c74f48c673bd"
+    },
+    "server/db/seeds/customers.seeds.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "e4ab1545263c6c2dba78b0b14cb4fbc37e4ad7bb55cbcfdb3ffc0946634cb7b1"
+    },
+    "server/db/seeds/index.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "f6ccebeb99969ed89baa769eb6a5d796a110642a381fd264de8d17575c3f0813"
+    },
+    "server/drizzle.config.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "221e782045daafc2d6255f6ff66b8139515c33e74dbc206a6f3a021d5551ea85"
+    },
+    "server/nest-cli.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "bcb15e3049ff5d131762d2bfe3a6f917c3c64c83ac772467a4073975cd423b5b"
+    },
+    "server/package.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "2ad3ebeaae5ee314ad4debdfd4d0eb083894edd4e2846a995b93938a323d2ad1"
+    },
+    "server/README.md": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "b34cb4a2f066ac8c2140b0b79636b4af43f1cbd35a7d45757cda195f2fa11060"
+    },
+    "server/RESERVATION-TRANSACTION-TODO.md": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "ad1ac7235d3e70e616f7623d0aacc7fbb33d125a9b0e2405f51e078536d6c872"
+    },
+    "server/src/app.controller.spec.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "16e8a4feca3f3fc89e24f496bc6503491541e11057b98b234e89802f78c7f93e"
+    },
+    "server/src/app.controller.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "4d68fc491fe9a7ddcfb2616e6b79df5f00e2901ce1ee812aba29649a15e279a1"
+    },
+    "server/src/app.module.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "31101d6facfc64789fddc6ffe4be3bd9479e6cf0eddb395363ca6ef4adfb4d87"
+    },
+    "server/src/app.service.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "eaf8514ce110fa428a93a27408df4d06d133dbd9ed0a775c315ddfdd507853a9"
+    },
+    "server/src/customers/customers.controller.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "5756599a6055d8e29cc247cf9ad5fc90d74f74b0871a0a09a305adba60763a3c"
+    },
+    "server/src/customers/customers.module.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "8f9c86d17269c727a79275e56558b4e80322ff53257cb3cba3015f3e3108d18a"
+    },
+    "server/src/customers/customers.repository.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "59a7f589bd4ca54429a6ef65bb7e1847492d68881cdb4269c1eadf0d4463d355"
+    },
+    "server/src/customers/customers.service.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "ebbcc129b64765631b81970fec188e69d260a5399727bcb2de5b9d5e68981584"
+    },
+    "server/src/main.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "42d332156cf1e93caa94df7aec426ef7e9e4a0cbb0c851ebdca29c6f2e2a1024"
+    },
+    "server/src/reservations/reservations.controller.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "f9179f7b26de0e50d675b30abcd6cb7f2697954aef7ab00f36935db808c3c180"
+    },
+    "server/src/reservations/reservations.module.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "3fe971dee8d8df95e22bd48b23c926eb7662222f73c3afea99d097885d1dd7c3"
+    },
+    "server/src/reservations/reservations.repository.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "c09d7b30406efa484632d9ed40da00d73f3ae443b4e60bcd601d93328a5e67c5"
+    },
+    "server/src/reservations/reservations.service.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "0c8577122c5ce87cb4fc112cca9422cfea4ae5fe930c088e4e4a0b0d08a8bdc8"
+    },
+    "server/src/shared/errors/postgres-error.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "c6bb5be54e874048c46ab18e79bf31dbfd8bdd5c4d1d344699e12c27f8c3a9e9"
+    },
+    "server/src/treatments/treatments.controller.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "3f1f4514242759b9aef7a36fce5c8118b81b4fc8813fe28ec3b90ef76050a428"
+    },
+    "server/src/treatments/treatments.module.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "39a95362013d938e55372446f50bf884196d36491a68f0cc2abd214338c599ef"
+    },
+    "server/src/treatments/treatments.repository.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "3ceb11e988088e64dfd1332eed3449b11be2611e7502be97dde20ddee31ab6e0"
+    },
+    "server/src/treatments/treatments.service.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "e771b5bb8502937cbee951e1c10015d07c00e20cf9663070156c1fc7022b4ddb"
+    },
+    "server/test/app.e2e-spec.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "e2f8cf618cd71e16aa02a08e8e50e2c5c71534546ac66282c7f17285826ab85e"
+    },
+    "server/test/test-app.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "1137fa2ce0ea22fca08ecf3d69c1acbdd1c139b3ebd30fc162709610f4f11ec8"
+    },
+    "server/test/test-database.spec.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "43237ac446bfe8746ab802f7b2f4f23f398aaa74fec8132cc899fc779ee27899"
+    },
+    "server/test/test-database.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "b102ec4b8691bb087f63c46d18dd6d93f0946561c0ba81546badfdb1fb994870"
+    },
+    "server/tsconfig.build.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "e158b70ef36a5d97b78ce71dea05d6a99e21ce782ec5e34d84aa210b957fdd4e"
+    },
+    "server/tsconfig.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "9520bf38113c8ae703aa742ace07f27d3924f85066e4d6a9d7adab872722e202"
+    },
+    "server/vite.config.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "325047983bb9044c63e9e6368bdc53ced8b1016f11f51913a58859e03e824360"
+    },
+    "shared/contracts/customer/customers.contract.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "5dc687ebf46c4664b86ab63d17706a731b157a8b2de5027ca62c1a792f21b36c"
+    },
+    "shared/contracts/customer/customers.schema.test.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "fea7aa179789a1d5dfe937f06c40a9a108ed6506ff89f2bca1ac672ad02263fd"
+    },
+    "shared/contracts/customer/customers.schema.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "0fec830fec0f50c4129430e6bba3d864a180b4d45c5609fc8c5118fb2ce3e25f"
+    },
+    "shared/contracts/index.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "5dd7f1323063825b519a8934ccd77d08b794fb77383c14580dc0d69b0987abee"
+    },
+    "shared/contracts/reservation/reservations.contract.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "cd8acbd08cadc9f5f2079e2e077182629c548a98c02d53b3d492de32a92b18e4"
+    },
+    "shared/contracts/reservation/reservations.schema.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "adc3052e6edaad012288a4313adfe984cf59cf1da4975852b5f010b1bdc432a9"
+    },
+    "shared/contracts/treatment/treatments.contract.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "1ca849519e34ac3cae76a17f9a51c1eb6f5eb1ce357e29f656600420ef929355"
+    },
+    "shared/contracts/treatment/treatments.schema.test.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "12da64293db097fdcc08e28e9c28dffd3294b30cd814db270c91197a40b95a8f"
+    },
+    "shared/contracts/treatment/treatments.schema.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "bd416b65f953f1b7313164e215fe30bc44966968938ee8be329dabb6b33f8992"
+    },
+    "shared/date/kst.test.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "11437d4988784220e87492dbcfcc60e83630bd4f64ca84dbfc2d647806d3dd25"
+    },
+    "shared/date/kst.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "a9edd1a6d222c25a0c63a53212b59ce5f8262390b605d62177223656f0cf60c9"
+    },
+    "shared/package.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "35ea02ab856ec546c0369a19dafdb03d50d2029d140c680429781f4e3f97e1fb"
+    },
+    "shared/tsconfig.json": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "6f1314995a191be1304e27f6deebae0e81d4f05f2f456ea6608b48d528541890"
+    },
+    "vite.config.ts": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "c7c5bdfc762024a42be910e9152fc8bd8fc5f084f8befee3fc5a37c8e4ef54c3"
+    }
+  }
+}

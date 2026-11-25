@@ -1,0 +1,128 @@
+/*
+ * 디자인 뼈대 — preview.html의 <style> 맨 위에 그대로 붙여 넣어 쓴다.
+ * 이 파일은 프로젝트 소유다. 제품 방향: "촘촘한 목록"(.harness/design/DESIGN.md).
+ *
+ * 규칙
+ * - 색과 글꼴은 아래 역할 변수로만 쓴다. 화면 CSS에 색 값(#hex, rgb)이나 글꼴 이름을 직접 쓰지 않는다.
+ * - 간격·글자 크기·모서리·컨트롤 높이는 아래 단계에서만 고른다. 단계 밖의 값을 만들지 않는다.
+ * - 색은 두 축이다. 바탕 축([data-base])은 바탕·패널·경계·글자·오버레이·그림자를, 포인트 축([data-accent])은 포인트 색 계열만 바꾼다.
+ *   오류·경고·성공은 어느 축에도 속하지 않는다. 간격·크기·모서리는 축과 무관하다.
+ * - 제품 코드의 대응 이름은 client/src/shared/ui/theme.stylex.ts에 있다(대응 표는 DESIGN.md).
+ */
+
+:root {
+  /* 간격: 4의 배수 단계 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* 글자 크기 / 줄 높이: 업무 화면은 xs·sm·md 세 단계만 쓴다 */
+  --text-xs: 12px;   /* 표 머리·보조 설명·안내 */
+  --text-sm: 13px;   /* 본문·표·버튼 */
+  --text-md: 16px;   /* 페이지 제목·대화상자 제목·입력 글자(iOS 확대 방지) */
+  --text-lg: 20px;
+  --text-xl: 24px;
+  --text-2xl: 32px;  /* 로그인 같은 단독 화면의 큰 제목 */
+  --leading-tight: 1.25;
+  --leading-normal: 1.55;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-bold: 650;
+
+  /* 모서리·경계·그림자 */
+  --radius-sm: 4px;  /* 버튼·입력·배지·메뉴 항목 */
+  --radius-md: 4px;
+  --radius-lg: 8px;  /* 대화상자·토스트·카드 */
+  --border-width: 1px;
+  --shadow-1: none;
+  --shadow-2: 0 8px 24px color-mix(in srgb, var(--color-text) 14%, transparent);  /* 대화상자·토스트만 */
+
+  /* 컨트롤 높이: 1024px 미만(터치)에서는 아래 @media가 키운다 */
+  --control-h: 32px;     /* 버튼 */
+  --control-h-sm: 28px;  /* 표 안 버튼·페이지 크기·페이지 이동 */
+  --input-h: 40px;       /* 입력 */
+  --row-h: 40px;         /* 표 행 */
+  --nav-h: 32px;         /* 메뉴 항목 */
+
+  /* 글꼴 */
+  --font-body: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font-heading: var(--font-body);
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* 바탕 축 — 기본 paper */
+  --color-bg: #f6f6f7;             /* 페이지 바탕·옆 메뉴·표 머리 */
+  --color-surface: #ffffff;        /* 본문 영역·패널·입력 바탕 */
+  --color-surface-2: #eeeef0;      /* 눌린 영역·hover·안내 상자·배지 */
+  --color-border: #dedee2;         /* 구분선·버튼 경계 */
+  --color-border-strong: #8b8b94;  /* 입력 경계(바탕과 3:1 이상) */
+  --color-text: #18181b;
+  --color-text-2: #5a5a63;         /* 보조 글자 */
+  --color-text-3: #8b8b94;         /* 자리 표시·비활성 */
+  --color-overlay: color-mix(in srgb, var(--color-text) 42%, transparent);
+
+  /* 포인트 축 — 기본 indigo */
+  --color-accent: #4b47d6;         /* 주 버튼 채움·활성 메뉴 띠·브랜드 마크·포인트 색 글자 */
+  --color-accent-hover: #413db8;
+  --color-accent-text: #ffffff;    /* 포인트 색 위의 글자 */
+  --color-accent-soft: #e9e8fb;    /* 활성 메뉴 바탕 */
+  --color-focus: var(--color-accent);
+
+  /* 고정 — 축과 무관 */
+  --color-success: #1f6f43;
+  --color-success-soft: #e7f2ea;
+  --color-warning: #8a5200;
+  --color-warning-soft: #fcf1dc;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fdf0ee;
+  --color-danger-border: #f0c3bd;
+}
+
+@media (max-width: 1023px) {
+  :root { --control-h: 40px; --control-h-sm: 36px; --input-h: 44px; --row-h: 48px; --nav-h: 44px; }
+}
+
+/* 바탕 선택지 3개 */
+[data-base="paper"] { --color-bg: #f6f6f7; --color-surface: #ffffff; --color-surface-2: #eeeef0; --color-border: #dedee2; --color-border-strong: #8b8b94; --color-text: #18181b; --color-text-2: #5a5a63; --color-text-3: #8b8b94; }
+[data-base="cream"] { --color-bg: #f7f3ec; --color-surface: #fffdf8; --color-surface-2: #efe8dd; --color-border: #e2d8c9; --color-border-strong: #9a8c7a; --color-text: #231c15; --color-text-2: #655848; --color-text-3: #9a8c7a; }
+[data-base="mist"]  { --color-bg: #eff3f5; --color-surface: #fbfcfd; --color-surface-2: #e3eaee; --color-border: #d2dce2; --color-border-strong: #7f8d99; --color-text: #14202a; --color-text-2: #4d5c69; --color-text-3: #7f8d99; }
+
+/* 포인트 선택지 6개 */
+[data-accent="indigo"]     { --color-accent: #4b47d6; --color-accent-hover: #413db8; --color-accent-text: #ffffff; --color-accent-soft: #e9e8fb; }
+[data-accent="teal"]       { --color-accent: #0b6e69; --color-accent-hover: #095f5a; --color-accent-text: #ffffff; --color-accent-soft: #dcf0ee; }
+[data-accent="terracotta"] { --color-accent: #ad3f1b; --color-accent-hover: #953617; --color-accent-text: #ffffff; --color-accent-soft: #f9e4db; }
+[data-accent="plum"]       { --color-accent: #8c2f6b; --color-accent-hover: #78285c; --color-accent-text: #ffffff; --color-accent-soft: #f5e1ee; }
+[data-accent="forest"]     { --color-accent: #2e6a3c; --color-accent-hover: #285b34; --color-accent-text: #ffffff; --color-accent-soft: #e0efe3; }
+[data-accent="graphite"]   { --color-accent: #2b2e34; --color-accent-hover: #25282d; --color-accent-text: #ffffff; --color-accent-soft: #e6e7ea; }
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: var(--weight-normal) var(--text-sm) / var(--leading-normal) var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { margin: 0; font-family: var(--font-heading); font-size: var(--text-md); line-height: var(--leading-tight); font-weight: var(--weight-bold); }
+p { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+/*
+ * 시안 확인용 축 전환 — preview.html에 그대로 둔다(제품 화면의 일부가 아니다).
+ * 어두움·넓은 글꼴 테마 대신 포인트×바탕 조합으로 확인한다. 최소한 기본(indigo+paper)과
+ * 대비가 가장 낮은 조합(terracotta+mist)에서 읽히는지 본다.
+ *   <div class="preview-themes">
+ *     <button onclick="document.documentElement.dataset.accent='terracotta'">테라코타</button>
+ *     <button onclick="document.documentElement.dataset.base='mist'">미스트</button>
+ *     <button onclick="delete document.documentElement.dataset.accent; delete document.documentElement.dataset.base">기본</button>
+ *   </div>
+ */
+.preview-themes { position: fixed; right: var(--space-3); bottom: var(--space-3); display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); font-size: var(--text-xs); z-index: 9999; }
+.preview-themes button { padding: var(--space-1) var(--space-2); background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer; color: var(--color-text-2); }
+.preview-themes button:hover { background: var(--color-surface-2); color: var(--color-text); }
