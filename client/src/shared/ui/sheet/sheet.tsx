@@ -5,7 +5,7 @@ import { Drawer } from "flame-ui";
 import { createContext, use, useEffectEvent, useId, useLayoutEffect, useRef } from "react";
 
 import { lockPageScroll } from "../internal/scroll-lock.js";
-import { colors, radii, shadows } from "../theme.stylex.js";
+import { colors, radius, shadows } from "../theme.stylex.js";
 
 const SheetTitleContext = createContext<string | null>(null);
 
@@ -171,13 +171,13 @@ const styles = stylex.create({
     padding: 0,
     overflow: "hidden",
     borderWidth: 0,
-    borderTopLeftRadius: radii.sheet,
+    borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: {
       default: 0,
-      [narrow]: radii.sheet,
+      [narrow]: radius.sheet,
     },
     borderBottomLeftRadius: {
-      default: radii.sheet,
+      default: radius.sheet,
       [narrow]: 0,
     },
     borderBottomRightRadius: 0,

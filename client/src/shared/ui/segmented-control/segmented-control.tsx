@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useId } from "react";
 
 import { a11yStyles, groupStyles } from "../internal/control-styles.js";
-import { colors, controls, radii } from "../theme.stylex.js";
+import { colors, controls, radius } from "../theme.stylex.js";
 
 export type SegmentedOption = {
   value: string;
@@ -110,7 +110,7 @@ const styles = stylex.create({
     minWidth: "56px",
     minHeight: "32px",
     paddingInline: "16px",
-    borderRadius: radii.small,
+    borderRadius: radius.small,
     color: {
       default: colors.textMuted,
       [stylex.when.siblingBefore(":checked")]: colors.primary,

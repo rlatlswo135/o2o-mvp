@@ -9,7 +9,7 @@ import { flushSync } from "react-dom";
 
 import { Button, Field, Input, useSheetTitleId } from "@/shared/ui";
 
-import { colors, controls, radii } from "../../../shared/ui/theme.stylex.ts";
+import { colors, controls, radius } from "../../../shared/ui/theme.stylex.ts";
 
 export type CustomerFormValues = { name: string; phone: string };
 
@@ -281,7 +281,7 @@ const styles = stylex.create({
     justifyContent: "center",
     width: "20px",
     height: "20px",
-    borderRadius: radii.pill,
+    borderRadius: radius.pill,
     backgroundColor: colors.text,
     color: colors.surface,
     fontSize: controls.hintFontSize,

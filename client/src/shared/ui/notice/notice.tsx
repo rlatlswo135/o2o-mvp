@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 
 import { badgeMark } from "../badge/badge.js";
-import { colors, controls, radii, shadows } from "../theme.stylex.js";
+import { colors, controls, radius, shadows } from "../theme.stylex.js";
 
 /** info는 결과가 아닌 미리 알려둘 안내(기능 연결 전 등)에 쓴다. */
 export type NoticeTone = "info" | "success" | "warning" | "danger";
@@ -113,7 +113,7 @@ const styles = stylex.create({
     backgroundColor: colors.infoSurface,
   },
   elevated: {
-    borderRadius: radii.card,
+    borderRadius: radius.card,
     boxShadow: shadows.toast,
   },
   // 카드 여백·화면 가장자리 간격을 뺀 높이. 닫기 버튼은 카드 위쪽에 남는다.
@@ -162,7 +162,7 @@ const styles = stylex.create({
     height: "28px",
     padding: 0,
     borderWidth: 0,
-    borderRadius: radii.pill,
+    borderRadius: radius.pill,
     backgroundColor: {
       default: "transparent",
       ":hover": colors.neutralSurface,

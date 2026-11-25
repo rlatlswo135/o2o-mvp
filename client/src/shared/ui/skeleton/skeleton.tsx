@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 
-import { colors, controls, radii } from "../theme.stylex.js";
+import { colors, controls, radius } from "../theme.stylex.js";
 
 export type SkeletonProps = {
   /** 보이는 로딩 문구. 움직임 없이도 불러오는 중임을 알린다. */
@@ -70,7 +70,7 @@ const styles = stylex.create({
   bar: {
     display: "block",
     height: "14px",
-    borderRadius: radii.small,
+    borderRadius: radius.small,
     backgroundColor: colors.neutralSurface,
   },
   circle: {
@@ -88,6 +88,6 @@ const styles = stylex.create({
     width: "56px",
     height: "28px",
     marginInlineStart: "auto",
-    borderRadius: radii.pill,
+    borderRadius: radius.pill,
   },
 });

@@ -6,7 +6,7 @@ import { toast as flameToast, Toaster as FlameToaster } from "flame-ui";
 import type { NoticeTone } from "../notice/notice.js";
 
 import { badgeMark } from "../badge/badge.js";
-import { colors, controls, radii, shadows } from "../theme.stylex.js";
+import { colors, controls, radius, shadows } from "../theme.stylex.js";
 
 type ToastTone = Exclude<NoticeTone, "info">;
 
@@ -88,7 +88,7 @@ const styles = stylex.create({
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: colors.border,
-    borderRadius: radii.card,
+    borderRadius: radius.card,
     backgroundColor: colors.surface,
     boxShadow: shadows.toast,
     color: colors.text,

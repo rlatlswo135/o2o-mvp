@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 
 import { Button, Sheet } from "@/shared/ui";
 
-import { colors, radii, shadows } from "../../shared/ui/theme.stylex.ts";
+import { colors, radius, shadows } from "../../shared/ui/theme.stylex.ts";
 import { CustomerList } from "./customer-list.tsx";
 import { customerMutationKeys } from "./customers.api.ts";
 import { CreateCustomerForm } from "./forms/create-customer-form.tsx";
@@ -144,7 +144,7 @@ const styles = stylex.create({
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: colors.border,
-    borderRadius: radii.card,
+    borderRadius: radius.card,
     backgroundColor: colors.surface,
     boxShadow: shadows.card,
   },

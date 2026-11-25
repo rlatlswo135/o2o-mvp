@@ -3,7 +3,7 @@ import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 
 import { Brand } from "@/shared/brand/brand.tsx";
 
-import { colors, radii } from "../shared/ui/theme.stylex.ts";
+import { colors, radius } from "../shared/ui/theme.stylex.ts";
 
 // 사장님 업무 화면 공통 레이아웃. 인증 guard는 아직 없다(인증 연결 스토리에서 추가).
 export const Route = createFileRoute("/_app")({ component: AppShell });
@@ -107,7 +107,7 @@ const styles = stylex.create({
     gap: "6px",
     height: "28px",
     paddingInline: "12px",
-    borderRadius: radii.pill,
+    borderRadius: radius.pill,
     backgroundColor: colors.neutralSurface,
     color: colors.neutralText,
     fontSize: "12px",
@@ -126,7 +126,7 @@ const styles = stylex.create({
     alignItems: "center",
     height: "40px",
     paddingInline: "16px",
-    borderRadius: radii.pill,
+    borderRadius: radius.pill,
     fontSize: "14px",
     textDecoration: "none",
     whiteSpace: "nowrap",

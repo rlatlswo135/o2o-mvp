@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import * as stylex from "@stylexjs/stylex";
 
-import { colors, controls, radii } from "../theme.stylex.js";
+import { colors, controls, radius } from "../theme.stylex.js";
 
 export type ErrorStateProps = {
   /** 실패 설명. 빈 결과와 구분되는 문구를 소비자가 정한다. */
@@ -46,7 +46,7 @@ const styles = stylex.create({
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: colors.dangerBorder,
-    borderRadius: radii.card,
+    borderRadius: radius.card,
     backgroundColor: colors.dangerSurface,
     textAlign: "center",
   },

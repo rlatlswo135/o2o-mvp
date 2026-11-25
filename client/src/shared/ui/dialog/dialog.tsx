@@ -5,7 +5,7 @@ import { Dialog as FlameDialog } from "flame-ui";
 import { useEffect, useId, useRef } from "react";
 
 import { lockPageScroll } from "../internal/scroll-lock.js";
-import { colors, controls, radii, shadows } from "../theme.stylex.js";
+import { colors, controls, radius, shadows } from "../theme.stylex.js";
 
 export type DialogProps = {
   /** 열린 직후 포커스를 받을 요소. 생략하면 브라우저 기본(첫 포커스 가능 요소)을 따른다. */
@@ -152,7 +152,7 @@ const styles = stylex.create({
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: colors.border,
-    borderRadius: radii.card,
+    borderRadius: radius.card,
     backgroundColor: colors.surface,
     color: colors.text,
     boxShadow: shadows.sheet,
@@ -183,7 +183,7 @@ const styles = stylex.create({
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: colors.dangerBorder,
-    borderRadius: radii.small,
+    borderRadius: radius.small,
     backgroundColor: colors.dangerSurface,
     color: colors.danger,
     fontWeight: 700,
@@ -205,7 +205,7 @@ const styles = stylex.create({
     height: "40px",
     padding: 0,
     borderWidth: 0,
-    borderRadius: radii.pill,
+    borderRadius: radius.pill,
     backgroundColor: {
       default: "transparent",
       ":hover": colors.neutralSurface,

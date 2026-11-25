@@ -9,7 +9,7 @@ import { useRef, useState } from "react";
 
 import { Button, Sheet } from "@/shared/ui";
 
-import { colors, radii, shadows } from "../../shared/ui/theme.stylex.ts";
+import { colors, radius, shadows } from "../../shared/ui/theme.stylex.ts";
 import { CancelReservationForm } from "./forms/cancel-reservation-form.tsx";
 import { CreateReservationForm } from "./forms/create-reservation-form.tsx";
 import { EditReservationForm } from "./forms/edit-reservation-form.tsx";
@@ -200,7 +200,7 @@ const styles = stylex.create({
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: colors.border,
-    borderRadius: radii.card,
+    borderRadius: radius.card,
     backgroundColor: colors.surface,
     boxShadow: shadows.card,
   },

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import * as stylex from "@stylexjs/stylex";
 
-import { colors, radii } from "../theme.stylex.js";
+import { colors, radius } from "../theme.stylex.js";
 
 export type EmptyStateProps = {
   title: string;
@@ -33,7 +33,7 @@ const styles = stylex.create({
     alignItems: "center",
     gap: "8px",
     padding: "48px 24px",
-    borderRadius: radii.card,
+    borderRadius: radius.card,
     textAlign: "center",
   },
   // 매니큐어 방울 장식

@@ -20,7 +20,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from "../table/table.tsx";
-import { colors, radii } from "../theme.stylex.ts";
+import { colors, radius } from "../theme.stylex.ts";
 import { pageSizeOptions, useDataTableEngine, useTableContext } from "./data-table.engine.ts";
 import { resolveListState } from "./data-table.state.ts";
 
@@ -351,7 +351,7 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     gap: "16px",
-    borderRadius: radii.card,
+    borderRadius: radius.card,
     outlineStyle: {
       default: "none",
       ":focus-visible": "solid",
@@ -429,7 +429,7 @@ const styles = stylex.create({
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: colors.borderHover,
-    borderRadius: radii.pill,
+    borderRadius: radius.pill,
     backgroundColor: {
       default: colors.surface,
       ":hover": colors.neutralSurface,

@@ -6,7 +6,7 @@ import { useId } from "react";
 import { Brand } from "@/shared/brand/brand.tsx";
 import { Button, Field, Input, Notice } from "@/shared/ui";
 
-import { colors, radii, shadows } from "../../shared/ui/theme.stylex.ts";
+import { colors, radius, shadows } from "../../shared/ui/theme.stylex.ts";
 
 // 인증 방식이 정해지기 전의 화면 확인용 폼. 입력값은 전송·저장하지 않는다(name 속성도 두지 않는다).
 export function LoginPage() {
@@ -165,7 +165,7 @@ const styles = stylex.create({
       left: "22%",
       width: "18%",
       height: "38%",
-      borderRadius: radii.pill,
+      borderRadius: radius.pill,
       backgroundColor: "rgba(255, 255, 255, 0.38)",
     },
   },
@@ -215,7 +215,7 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderColor: colors.border,
     borderRadius: {
-      default: radii.card,
+      default: radius.card,
       [narrow]: 0,
     },
     backgroundColor: {

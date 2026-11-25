@@ -2,7 +2,7 @@ import type { ComponentPropsWithRef, MouseEvent } from "react";
 
 import * as stylex from "@stylexjs/stylex";
 
-import { colors, controls, radii } from "../theme.stylex.js";
+import { colors, controls, radius } from "../theme.stylex.js";
 
 type ButtonVariant = "primary" | "secondary" | "danger";
 type ButtonSize = "medium" | "small";
@@ -68,7 +68,7 @@ const styles = stylex.create({
     paddingInline: "20px",
     borderWidth: "1px",
     borderStyle: "solid",
-    borderRadius: radii.pill,
+    borderRadius: radius.pill,
     fontFamily: "inherit",
     fontSize: controls.fontSize,
     fontWeight: 600,
