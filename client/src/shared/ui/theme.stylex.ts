@@ -202,5 +202,5 @@ export const accentThemes = {
 
 export type BaseThemeId = keyof typeof baseThemes;
 export type AccentThemeId = keyof typeof accentThemes;
-export const defaultBaseTheme: BaseThemeId = "paper";
-export const defaultAccentTheme: AccentThemeId = "indigo";
+export const DEFAULT_BASE_THEME: BaseThemeId = "paper";
+export const DEFAULT_ACCENT_THEME: AccentThemeId = "indigo";
