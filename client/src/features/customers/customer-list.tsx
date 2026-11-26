@@ -44,6 +44,7 @@ export function CustomerList({ actions, onEdit, editingId }: CustomerListProps) 
   return (
     <DataTable.Root
       title="고객 목록"
+      titleHeading={false}
       query={query}
       columns={columns}
       getRowId={(customer) => String(customer.id)}

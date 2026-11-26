@@ -323,6 +323,27 @@ describe("DataTable 조합", () => {
     expect(html.match(/<th scope="col"/g)).toHaveLength(2);
   });
 
+  it("titleHeading이 false면 숨긴 h2 없이 섹션 이름으로만 쓴다", () => {
+    const html = renderToStaticMarkup(
+      <DataTable.Root
+        title="고객 목록"
+        titleHeading={false}
+        query={query({})}
+        columns={columns}
+        getRowId={getRowId}
+      >
+        <DataTable.Header>
+          <h1>고객</h1>
+        </DataTable.Header>
+        <DataTable.Content pending={null} error={null} empty={null} />
+      </DataTable.Root>,
+    );
+
+    expect(html).toContain('<section aria-label="고객 목록"');
+    expect(html).not.toContain("<h2");
+    expect(html).toMatch(/<caption[^>]*>고객 목록<\/caption>/);
+  });
+
   it("열 meta.align이 end면 머리글과 칸을 오른쪽 정렬한다", () => {
     const html = render();
     const [nameHead, idHead] = [...html.matchAll(/<th scope="col" class="([^"]*)"/g)].map(

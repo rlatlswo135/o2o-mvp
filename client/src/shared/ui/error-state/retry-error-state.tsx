@@ -52,7 +52,8 @@ export function RetryErrorState({
       <Button
         ref={buttonRef}
         variant="secondary"
-        size="small"
+        // 상자는 보통 크기, 한 줄 띠(warning)만 작은 버튼이다
+        size={tone === "warning" ? "small" : "medium"}
         loading={retrying}
         onClick={handleRetry}
       >

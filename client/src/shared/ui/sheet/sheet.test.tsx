@@ -82,16 +82,6 @@ describe("Sheet", () => {
     expect(render(true)).not.toContain("closedby");
   });
 
-  it("손잡이 장식은 보조기기에서 숨긴다", () => {
-    expect(
-      renderToStaticMarkup(
-        <Sheet open={false} onClose={noop}>
-          내용
-        </Sheet>,
-      ),
-    ).toMatch(/<span aria-hidden="true"[^>]*><\/span>내용/);
-  });
-
   it("Sheet 밖에서는 제목 id가 없다", () => {
     expect(renderToStaticMarkup(<Title />)).toBe("<h2>고객 등록</h2>");
   });

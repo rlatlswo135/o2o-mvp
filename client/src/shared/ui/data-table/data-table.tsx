@@ -55,6 +55,8 @@ export type DataTableRootProps<TData extends RowData> = Omit<
 > & {
   /** 섹션·표의 보조기기용 이름. 화면에는 보이지 않는다. */
   title: string;
+  /** false면 숨긴 h2 없이 섹션 이름으로만 쓴다. 화면 제목(h1)을 Header 안에 둘 때 제목 순서가 뒤집히지 않게 한다. */
+  titleHeading?: boolean | undefined;
   query: DataTableQuery<TData>;
   children: ReactNode;
 };
@@ -63,6 +65,7 @@ const noRows: ReadonlyArray<never> = [];
 
 function Root<TData extends RowData>({
   title,
+  titleHeading = true,
   query,
   columns,
   getRowId,
@@ -88,13 +91,16 @@ function Root<TData extends RowData>({
   return (
     <section
       ref={sectionRef}
-      aria-labelledby={titleId}
+      aria-labelledby={titleHeading ? titleId : undefined}
+      aria-label={titleHeading ? undefined : title}
       tabIndex={-1}
       {...stylex.props(styles.section)}
     >
-      <h2 id={titleId} {...stylex.props(a11yStyles.visuallyHidden)}>
-        {title}
-      </h2>
+      {titleHeading && (
+        <h2 id={titleId} {...stylex.props(a11yStyles.visuallyHidden)}>
+          {title}
+        </h2>
+      )}
       <ListContext value={list}>
         <table.AppTable>{children}</table.AppTable>
       </ListContext>
@@ -419,6 +425,7 @@ const styles = stylex.create({
   pagination: {
     display: "flex",
     alignItems: "center",
+    gap: "4px",
   },
   pageButton: {
     display: "inline-flex",

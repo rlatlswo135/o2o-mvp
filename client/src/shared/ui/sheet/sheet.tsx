@@ -92,7 +92,6 @@ export function Sheet({
           onClickCapture={handleClickCapture}
         >
           <div ref={panelRef} {...stylex.props(styles.panel)}>
-            <span aria-hidden="true" {...stylex.props(styles.grabber)} />
             {children}
           </div>
         </Drawer.Content>
@@ -200,18 +199,5 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     maxHeight,
-  },
-  grabber: {
-    display: {
-      default: "none",
-      [breakpoints.narrow]: "block",
-    },
-    flexShrink: 0,
-    width: "36px",
-    height: "4px",
-    marginTop: "10px",
-    marginInline: "auto",
-    borderRadius: "2px",
-    backgroundColor: colors.border,
   },
 });
