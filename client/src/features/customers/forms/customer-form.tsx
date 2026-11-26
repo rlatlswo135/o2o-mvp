@@ -9,6 +9,7 @@ import { flushSync } from "react-dom";
 
 import { Button, Field, Input, useSheetTitleId } from "@/shared/ui";
 
+import { breakpoints } from "../../../shared/ui/breakpoints.stylex.ts";
 import { colors, controls, radius } from "../../../shared/ui/theme.stylex.ts";
 
 export type CustomerFormValues = { name: string; phone: string };
@@ -75,12 +76,9 @@ export function CustomerForm({
   return (
     <div ref={rootRef} {...stylex.props(styles.root)}>
       <div {...stylex.props(styles.header)}>
-        <div {...stylex.props(styles.heading)}>
-          <p {...stylex.props(styles.eyebrow)}>CUSTOMER</p>
-          <h2 id={titleId} {...stylex.props(styles.title)}>
-            {title}
-          </h2>
-        </div>
+        <h2 id={titleId} {...stylex.props(styles.title)}>
+          {title}
+        </h2>
         <button
           type="button"
           aria-label={closeLabel}
@@ -88,7 +86,17 @@ export function CustomerForm({
           onClick={handleClose}
           {...stylex.props(styles.closeButton)}
         >
-          <span aria-hidden="true">×</span>
+          <svg
+            aria-hidden="true"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+          >
+            <path d="M3 3l10 10M13 3L3 13" />
+          </svg>
         </button>
       </div>
 
@@ -137,19 +145,18 @@ export function CustomerForm({
             )}
           </form.Field>
           <p {...stylex.props(styles.info)}>
-            <span aria-hidden="true" {...stylex.props(styles.infoMark)}>
-              i
-            </span>
             같은 전화번호가 이미 등록되어 있으면 저장할 때 알려드려요.
           </p>
         </div>
 
         <div {...stylex.props(styles.footer)}>
           <div {...stylex.props(styles.actions)}>
-            <Button variant="secondary" disabled={saving} onClick={handleClose}>
-              취소
-            </Button>
-            <div {...stylex.props(styles.submit)}>
+            <div {...stylex.props(styles.action)}>
+              <Button variant="secondary" disabled={saving} onClick={handleClose}>
+                취소
+              </Button>
+            </div>
+            <div {...stylex.props(styles.action)}>
               <Button type="submit" loading={saving}>
                 {saving ? "저장 중" : submitLabel}
               </Button>
@@ -168,10 +175,8 @@ function firstError(errors: ReadonlyArray<string | { message: string } | undefin
   return typeof error === "string" ? error : error?.message;
 }
 
-const narrow = "@media (max-width: 719px)";
-
 const styles = stylex.create({
-  // 시트 높이 안에서 본문만 스크롤하고 머리·동작 줄은 항상 보이게 한다.
+  // 창 높이 안에서 본문만 스크롤하고 머리·발은 항상 보이게 한다.
   root: {
     display: "flex",
     flexDirection: "column",
@@ -181,44 +186,28 @@ const styles = stylex.create({
   header: {
     display: "flex",
     flexShrink: 0,
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
     gap: "12px",
-    padding: {
-      default: "24px 20px 8px 24px",
-      [narrow]: "12px 12px 4px 16px",
-    },
-  },
-  heading: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "4px",
-    minWidth: 0,
-  },
-  eyebrow: {
-    margin: 0,
-    color: colors.accent,
-    fontSize: "11px",
-    fontWeight: 700,
-    lineHeight: "16px",
-    letterSpacing: "0.14em",
+    padding: "16px 16px 8px 24px",
   },
   title: {
+    minWidth: 0,
     margin: 0,
-    fontSize: "18px",
-    fontWeight: 700,
-    lineHeight: "26px",
+    fontSize: "16px",
+    fontWeight: 650,
+    lineHeight: "24px",
   },
   closeButton: {
     display: "inline-flex",
     flexShrink: 0,
     alignItems: "center",
     justifyContent: "center",
-    width: "40px",
-    height: "40px",
+    width: controls.buttonHeight,
+    height: controls.buttonHeight,
     padding: 0,
     borderWidth: 0,
-    borderRadius: "50%",
+    borderRadius: radius.small,
     backgroundColor: {
       default: "transparent",
       ":hover:not(:disabled)": colors.neutralSurface,
@@ -232,9 +221,6 @@ const styles = stylex.create({
       default: "pointer",
       ":disabled": "not-allowed",
     },
-    fontFamily: "inherit",
-    fontSize: "22px",
-    lineHeight: 1,
     outlineStyle: {
       default: "none",
       ":focus-visible": "solid",
@@ -253,48 +239,31 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     flexGrow: 1,
-    gap: "18px",
+    gap: "16px",
     minHeight: 0,
-    padding: {
-      default: "16px 24px 24px",
-      [narrow]: "12px 16px 16px",
-    },
+    padding: "12px 24px 24px",
     overflowY: "auto",
     overscrollBehavior: "contain",
   },
   info: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: "10px",
     margin: 0,
-    padding: "12px 14px",
+    padding: "8px 12px",
     borderRadius: controls.radius,
     backgroundColor: colors.infoSurface,
     color: colors.text,
-    fontSize: "13px",
-    lineHeight: "20px",
-  },
-  infoMark: {
-    display: "inline-flex",
-    flexShrink: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    width: "20px",
-    height: "20px",
-    borderRadius: radius.pill,
-    backgroundColor: colors.text,
-    color: colors.surface,
-    fontSize: controls.hintFontSize,
-    fontWeight: 800,
+    fontSize: "12px",
+    lineHeight: "18px",
   },
   footer: {
     display: "flex",
     flexShrink: 0,
     flexDirection: "column",
-    gap: "12px",
-    padding: {
-      default: "16px 24px 24px",
-      [narrow]: "12px 16px max(16px, env(safe-area-inset-bottom))",
+    gap: "8px",
+    paddingTop: "16px",
+    paddingInline: "24px",
+    paddingBottom: {
+      default: "16px",
+      [breakpoints.narrow]: "max(16px, env(safe-area-inset-bottom))",
     },
     borderTopWidth: "1px",
     borderTopStyle: "solid",
@@ -302,12 +271,21 @@ const styles = stylex.create({
   },
   actions: {
     display: "flex",
+    justifyContent: "flex-end",
     gap: "8px",
   },
-  submit: {
+  // 좁은 화면에서는 두 버튼이 폭을 반씩 나눈다
+  action: {
     display: "flex",
     flexDirection: "column",
-    flexGrow: 1,
+    flexGrow: {
+      default: 0,
+      [breakpoints.narrow]: 1,
+    },
+    flexBasis: {
+      default: "auto",
+      [breakpoints.narrow]: 0,
+    },
   },
   footnote: {
     margin: 0,
