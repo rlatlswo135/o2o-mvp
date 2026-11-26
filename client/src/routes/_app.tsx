@@ -3,6 +3,7 @@ import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
 
 import { Brand } from "@/shared/brand/brand.tsx";
 
+import { breakpoints } from "../shared/ui/breakpoints.stylex.ts";
 import { colors, radius } from "../shared/ui/theme.stylex.ts";
 
 // 사장님 업무 화면 공통 레이아웃. 인증 guard는 아직 없다(인증 연결 스토리에서 추가).
@@ -11,7 +12,7 @@ export const Route = createFileRoute("/_app")({ component: AppShell });
 function AppShell() {
   return (
     <div {...stylex.props(styles.shell)}>
-      <header {...stylex.props(styles.topBar)}>
+      <header {...stylex.props(styles.side)}>
         <span {...stylex.props(styles.brand)}>
           <Brand />
         </span>
@@ -34,6 +35,7 @@ function AppShell() {
           로그인 연결 전
         </span>
       </header>
+      {/* 여백과 최대 폭은 화면이 정한다 */}
       <main {...stylex.props(styles.main)}>
         <Outlet />
       </main>
@@ -41,77 +43,102 @@ function AppShell() {
   );
 }
 
-const narrow = "@media (max-width: 719px)";
-const tablet = "@media (min-width: 720px) and (max-width: 1023px)";
-
+// 1024px 미만에서는 왼쪽 메뉴가 위쪽 머리와 가로 탭으로 접힌다.
 const styles = stylex.create({
   shell: {
-    display: "flex",
+    display: {
+      default: "grid",
+      [breakpoints.compact]: "flex",
+    },
     flexDirection: "column",
+    gridTemplateColumns: "208px minmax(0, 1fr)",
     minHeight: "100dvh",
-    backgroundColor: colors.canvas,
-    color: colors.text,
   },
-  topBar: {
-    position: "sticky",
+  side: {
+    position: {
+      default: "sticky",
+      [breakpoints.compact]: "static",
+    },
     top: 0,
-    zIndex: 10,
-    display: "grid",
-    gridTemplateColumns: {
-      default: "auto minmax(0, 1fr) auto",
-      [narrow]: "minmax(0, 1fr) auto",
+    display: {
+      default: "flex",
+      [breakpoints.compact]: "grid",
     },
-    gridTemplateAreas: {
-      default: "'brand nav chip'",
-      [narrow]: "'brand chip' 'nav nav'",
+    flexDirection: "column",
+    gridTemplateColumns: "minmax(0, 1fr) auto",
+    alignItems: {
+      default: "stretch",
+      [breakpoints.compact]: "center",
     },
-    gridTemplateRows: {
-      default: "64px",
-      [narrow]: "56px 44px",
+    gap: {
+      default: "24px",
+      [breakpoints.compact]: "8px 12px",
     },
-    alignItems: "center",
-    columnGap: {
-      default: "32px",
-      [narrow]: "12px",
+    height: {
+      default: "100dvh",
+      [breakpoints.compact]: "auto",
+    },
+    paddingBlock: {
+      default: "16px",
+      [breakpoints.compact]: "12px 0",
     },
     paddingInline: {
-      default: "40px",
-      [tablet]: "24px",
-      [narrow]: "16px",
+      default: "12px",
+      [breakpoints.compact]: "16px",
     },
-    borderBottomWidth: "1px",
+    borderRightWidth: {
+      default: "1px",
+      [breakpoints.compact]: 0,
+    },
+    borderBottomWidth: {
+      default: 0,
+      [breakpoints.compact]: "1px",
+    },
+    borderRightStyle: "solid",
     borderBottomStyle: "solid",
+    borderRightColor: colors.border,
     borderBottomColor: colors.border,
-    backgroundColor: colors.surface,
   },
   brand: {
-    gridArea: "brand",
     display: "flex",
+    paddingInline: {
+      default: "8px",
+      [breakpoints.compact]: 0,
+    },
   },
   nav: {
-    gridArea: "nav",
     display: "flex",
-    alignItems: "center",
-    gap: "4px",
-    minWidth: 0,
-    paddingBottom: {
-      default: 0,
-      [narrow]: "4px",
+    flexDirection: {
+      default: "column",
+      [breakpoints.compact]: "row",
     },
-    overflowX: "auto",
+    gap: {
+      default: "4px",
+      [breakpoints.compact]: 0,
+    },
+    gridColumn: "1 / -1",
+    minWidth: 0,
+    overflowX: {
+      default: "visible",
+      [breakpoints.compact]: "auto",
+    },
   },
   chip: {
-    gridArea: "chip",
     display: "inline-flex",
+    gridRow: 1,
+    gridColumn: 2,
     alignItems: "center",
-    gap: "6px",
-    height: "28px",
-    paddingInline: "12px",
-    borderRadius: radius.pill,
-    backgroundColor: colors.neutralSurface,
-    color: colors.neutralText,
+    gap: "8px",
+    marginTop: {
+      default: "auto",
+      [breakpoints.compact]: 0,
+    },
+    paddingInline: {
+      default: "8px",
+      [breakpoints.compact]: 0,
+    },
+    color: colors.textMuted,
     fontSize: "12px",
-    fontWeight: 600,
     whiteSpace: "nowrap",
   },
   chipDot: {
@@ -121,13 +148,22 @@ const styles = stylex.create({
     backgroundColor: colors.warning,
   },
   navLink: {
-    display: "inline-flex",
+    display: "flex",
     flexShrink: 0,
     alignItems: "center",
-    height: "40px",
-    paddingInline: "16px",
-    borderRadius: radius.pill,
-    fontSize: "14px",
+    height: {
+      default: "32px",
+      [breakpoints.compact]: "44px",
+    },
+    paddingInline: {
+      default: "8px",
+      [breakpoints.compact]: "16px",
+    },
+    borderRadius: {
+      default: radius.small,
+      [breakpoints.compact]: 0,
+    },
+    fontSize: "13px",
     textDecoration: "none",
     whiteSpace: "nowrap",
     outlineStyle: {
@@ -135,7 +171,7 @@ const styles = stylex.create({
       ":focus-visible": "solid",
     },
     outlineWidth: "2px",
-    outlineOffset: "2px",
+    outlineOffset: "-2px",
     outlineColor: colors.focusRing,
   },
   navLinkIdle: {
@@ -143,34 +179,31 @@ const styles = stylex.create({
       default: "transparent",
       ":hover": colors.neutralSurface,
     },
-    color: colors.textMuted,
-    fontWeight: 600,
+    color: {
+      default: colors.textMuted,
+      ":hover": colors.text,
+    },
+    fontWeight: 500,
   },
-  // 색만이 아니라 굵기로도 현재 위치를 구분한다
+  // 색만이 아니라 굵기와 띠로도 현재 위치를 구분한다
   navLinkActive: {
-    backgroundColor: colors.accentSurface,
+    backgroundColor: {
+      default: colors.accentSurface,
+      [breakpoints.compact]: "transparent",
+    },
+    boxShadow: {
+      default: `inset 2px 0 0 ${colors.accent}`,
+      [breakpoints.compact]: `inset 0 -2px 0 ${colors.accent}`,
+    },
     color: colors.text,
-    fontWeight: 700,
+    fontWeight: 650,
   },
   main: {
-    width: "100%",
-    maxWidth: "1120px",
-    marginInline: "auto",
-    paddingTop: {
-      default: "40px",
-      [tablet]: "32px",
-      [narrow]: "24px",
-    },
-    paddingBottom: {
-      default: "64px",
-      [tablet]: "56px",
-      [narrow]: "48px",
-    },
-    paddingInline: {
-      default: "40px",
-      [tablet]: "24px",
-      [narrow]: "16px",
-    },
+    display: "flex",
+    flexDirection: "column",
+    flexGrow: 1,
+    minWidth: 0,
+    backgroundColor: colors.surface,
   },
 });
 

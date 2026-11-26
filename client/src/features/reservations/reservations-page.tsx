@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 
 import { Button, Sheet } from "@/shared/ui";
 
+import { breakpoints } from "../../shared/ui/breakpoints.stylex.ts";
 import { colors, radius, shadows } from "../../shared/ui/theme.stylex.ts";
 import { CancelReservationForm } from "./forms/cancel-reservation-form.tsx";
 import { CreateReservationForm } from "./forms/create-reservation-form.tsx";
@@ -148,16 +149,21 @@ export function ReservationsPage() {
   );
 }
 
-const narrow = "@media (max-width: 719px)";
-
 const styles = stylex.create({
+  // 공통 틀의 본문 영역에는 여백이 없어 이 화면이 바깥 여백과 바탕을 직접 둔다.
   page: {
     display: "flex",
     flexDirection: "column",
+    flexGrow: 1,
     gap: {
       default: "24px",
-      [narrow]: "20px",
+      [breakpoints.narrow]: "20px",
     },
+    padding: {
+      default: "24px",
+      [breakpoints.compact]: "16px",
+    },
+    backgroundColor: colors.canvas,
   },
   header: {
     display: "flex",
@@ -176,12 +182,12 @@ const styles = stylex.create({
     margin: 0,
     fontSize: {
       default: "30px",
-      [narrow]: "24px",
+      [breakpoints.narrow]: "24px",
     },
     fontWeight: 700,
     lineHeight: {
       default: "38px",
-      [narrow]: "32px",
+      [breakpoints.narrow]: "32px",
     },
     letterSpacing: "-0.02em",
   },
@@ -195,7 +201,7 @@ const styles = stylex.create({
     minWidth: 0,
     padding: {
       default: "24px",
-      [narrow]: "16px",
+      [breakpoints.narrow]: "16px",
     },
     borderWidth: "1px",
     borderStyle: "solid",
