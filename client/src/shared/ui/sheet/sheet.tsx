@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Drawer } from "flame-ui";
 import { createContext, use, useEffectEvent, useId, useLayoutEffect, useRef } from "react";
 
+import { breakpoints } from "../breakpoints.stylex.js";
 import { lockPageScroll } from "../internal/scroll-lock.js";
 import { colors, radius, shadows } from "../theme.stylex.js";
 
@@ -28,7 +29,7 @@ export type SheetProps = {
 };
 
 /**
- * 화면 가장자리에서 겹쳐 여는 모달 시트(넓은 화면은 오른쪽, 좁은 화면은 아래).
+ * 겹쳐 여는 모달 창(넓은 화면은 가운데, 좁은 화면은 아래 시트).
  * flame-ui Drawer가 dialog를 그리고, 열리면 첫 입력에 포커스를 둔다.
  */
 export function Sheet({
@@ -129,12 +130,12 @@ const drawerSizeReset: CSSProperties = {
   marginRight: undefined,
 };
 
-const narrow = "@media (max-width: 719px)";
 const reducedMotion = "@media (prefers-reduced-motion: reduce)";
-const bottomGap = "24px";
+// 넓은 화면은 위아래 16px씩, 좁은 화면은 화면 높이의 92%까지
+const maxHeight = { default: "calc(100dvh - 32px)", [breakpoints.narrow]: "92dvh" };
 
-const slideFromEnd = stylex.keyframes({
-  from: { transform: "translateX(24px)", opacity: 0 },
+const rise = stylex.keyframes({
+  from: { transform: "translateY(8px)", opacity: 0 },
 });
 
 const slideFromBottom = stylex.keyframes({
@@ -143,53 +144,49 @@ const slideFromBottom = stylex.keyframes({
 
 const styles = stylex.create({
   // 닫힌 dialog는 브라우저 기본 display:none으로 숨긴다. 여기서 display를 지정하지 않는다.
+  // 넓은 화면은 inset 0 + margin auto로 가운데에 두고, 좁은 화면은 아래에 붙인다.
   dialog: {
     top: {
       default: 0,
-      [narrow]: "auto",
+      [breakpoints.narrow]: "auto",
     },
     right: 0,
     bottom: 0,
-    left: {
-      default: "auto",
-      [narrow]: 0,
-    },
+    left: 0,
     width: {
       default: "min(440px, calc(100vw - 32px))",
-      [narrow]: "100%",
+      [breakpoints.narrow]: "100%",
     },
     maxWidth: "100%",
-    height: {
-      default: "100dvh",
-      [narrow]: "auto",
+    height: "fit-content",
+    maxHeight,
+    margin: {
+      default: "auto",
+      [breakpoints.narrow]: 0,
     },
-    maxHeight: {
-      default: "100dvh",
-      [narrow]: `calc(100dvh - ${bottomGap})`,
-    },
-    margin: 0,
     padding: 0,
     overflow: "hidden",
     borderWidth: 0,
     borderTopLeftRadius: radius.sheet,
-    borderTopRightRadius: {
-      default: 0,
-      [narrow]: radius.sheet,
-    },
+    borderTopRightRadius: radius.sheet,
     borderBottomLeftRadius: {
       default: radius.sheet,
-      [narrow]: 0,
+      [breakpoints.narrow]: 0,
     },
-    borderBottomRightRadius: 0,
+    borderBottomRightRadius: {
+      default: radius.sheet,
+      [breakpoints.narrow]: 0,
+    },
     backgroundColor: colors.surface,
     color: colors.text,
     boxShadow: shadows.sheet,
     animationName: {
-      default: slideFromEnd,
-      [narrow]: slideFromBottom,
+      default: rise,
+      [breakpoints.narrow]: slideFromBottom,
     },
     animationDuration: {
-      default: "200ms",
+      default: "160ms",
+      [breakpoints.narrow]: "200ms",
       [reducedMotion]: "0s",
     },
     animationTimingFunction: "cubic-bezier(0.2, 0.8, 0.2, 1)",
@@ -202,19 +199,12 @@ const styles = stylex.create({
   panel: {
     display: "flex",
     flexDirection: "column",
-    height: {
-      default: "100dvh",
-      [narrow]: "auto",
-    },
-    maxHeight: {
-      default: "none",
-      [narrow]: `calc(100dvh - ${bottomGap})`,
-    },
+    maxHeight,
   },
   grabber: {
     display: {
       default: "none",
-      [narrow]: "block",
+      [breakpoints.narrow]: "block",
     },
     flexShrink: 0,
     width: "36px",
