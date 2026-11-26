@@ -2,8 +2,6 @@ import * as stylex from "@stylexjs/stylex";
 
 import { colors, controls } from "../theme.stylex.js";
 
-const narrow = "@media (max-width: 719px)";
-
 // Select·Textarea·금액 입력이 함께 쓰는 입력 상자 모양. Input과 같은 테두리·포커스·오류·disabled 표현을 따른다.
 export const controlStyles = stylex.create({
   base: {
@@ -13,36 +11,26 @@ export const controlStyles = stylex.create({
     borderWidth: "1px",
     borderStyle: "solid",
     borderRadius: controls.radius,
-    borderColor: {
-      default: colors.border,
-      ":hover": colors.borderHover,
-      ":focus": colors.text,
-    },
+    borderColor: colors.borderHover,
     backgroundColor: colors.surface,
     color: colors.text,
     fontFamily: "inherit",
-    // 16px 미만이면 iOS가 입력 시 화면을 확대한다
-    fontSize: {
-      default: controls.fontSize,
-      [narrow]: "16px",
-    },
-    outline: "none",
-    boxShadow: {
+    fontSize: controls.fontSize,
+    outlineStyle: {
       default: "none",
-      ":focus": `0 0 0 3px ${colors.focusRingSoft}`,
+      ":focus-visible": "solid",
     },
-    transitionProperty: "border-color, box-shadow",
-    transitionDuration: "120ms",
+    outlineWidth: "2px",
+    outlineOffset: "2px",
+    outlineColor: colors.focusRing,
     "::placeholder": {
       color: colors.disabledText,
     },
   },
+  // 색만이 아니라 두께로도 구분한다(1px 경계 + 안쪽 1px)
   invalid: {
     borderColor: colors.danger,
-    boxShadow: {
-      default: "none",
-      ":focus": `0 0 0 3px ${colors.dangerRingSoft}`,
-    },
+    boxShadow: `inset 0 0 0 1px ${colors.danger}`,
   },
   disabled: {
     borderColor: colors.disabledSurface,
@@ -80,6 +68,6 @@ export const groupStyles = stylex.create({
     marginBottom: "8px",
     color: colors.text,
     fontSize: controls.labelFontSize,
-    fontWeight: 600,
+    fontWeight: 500,
   },
 });

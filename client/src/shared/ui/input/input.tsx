@@ -34,8 +34,6 @@ export function Input({
   );
 }
 
-const narrow = "@media (max-width: 719px)";
-
 const styles = stylex.create({
   base: {
     width: "100%",
@@ -44,42 +42,32 @@ const styles = stylex.create({
     borderWidth: "1px",
     borderStyle: "solid",
     borderRadius: controls.radius,
-    borderColor: {
-      default: colors.border,
-      ":hover": colors.borderHover,
-      ":focus": colors.text,
-    },
+    borderColor: colors.borderHover,
     backgroundColor: {
       default: colors.surface,
-      ":read-only": "#fbf7f3",
+      ":read-only": colors.neutralSurface,
     },
     color: {
       default: colors.text,
       ":read-only": colors.textMuted,
     },
     fontFamily: "inherit",
-    // 16px 미만이면 iOS가 입력 시 화면을 확대한다
-    fontSize: {
-      default: controls.fontSize,
-      [narrow]: "16px",
-    },
-    outline: "none",
-    boxShadow: {
+    fontSize: controls.fontSize,
+    outlineStyle: {
       default: "none",
-      ":focus": `0 0 0 3px ${colors.focusRingSoft}`,
+      ":focus-visible": "solid",
     },
-    transitionProperty: "border-color, box-shadow",
-    transitionDuration: "120ms",
+    outlineWidth: "2px",
+    outlineOffset: "2px",
+    outlineColor: colors.focusRing,
     "::placeholder": {
       color: colors.disabledText,
     },
   },
+  // 색만이 아니라 두께로도 구분한다(1px 경계 + 안쪽 1px)
   invalid: {
     borderColor: colors.danger,
-    boxShadow: {
-      default: "none",
-      ":focus": `0 0 0 3px ${colors.dangerRingSoft}`,
-    },
+    boxShadow: `inset 0 0 0 1px ${colors.danger}`,
   },
   disabled: {
     borderColor: colors.disabledSurface,

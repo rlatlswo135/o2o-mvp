@@ -52,17 +52,15 @@ export function Field({ label, description, error, required = false, id, childre
         )}
       </label>
       <FieldContext value={control}>{children}</FieldContext>
+      {/* 오류는 입력 바로 아래, 안내는 그 아래에 둔다 */}
+      {error && (
+        <p id={errorId} {...stylex.props(styles.message, styles.error)}>
+          {error}
+        </p>
+      )}
       {description && (
         <p id={descriptionId} {...stylex.props(styles.message)}>
           {description}
-        </p>
-      )}
-      {error && (
-        <p id={errorId} {...stylex.props(styles.message, styles.error)}>
-          <span aria-hidden="true" {...stylex.props(styles.errorMark)}>
-            !
-          </span>
-          {error}
         </p>
       )}
     </div>
@@ -78,7 +76,7 @@ const styles = stylex.create({
   root: {
     display: "flex",
     flexDirection: "column",
-    gap: "6px",
+    gap: "4px",
     minWidth: 0,
   },
   label: {
@@ -86,11 +84,11 @@ const styles = stylex.create({
     gap: "2px",
     color: colors.text,
     fontSize: controls.labelFontSize,
-    fontWeight: 600,
+    fontWeight: 500,
     lineHeight: "20px",
   },
   requiredMark: {
-    color: colors.accentText,
+    color: colors.danger,
   },
   message: {
     margin: 0,
@@ -99,25 +97,7 @@ const styles = stylex.create({
     lineHeight: "18px",
   },
   error: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: "6px",
     color: colors.danger,
     fontWeight: 500,
-  },
-  errorMark: {
-    display: "inline-flex",
-    flexShrink: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    width: "14px",
-    height: "14px",
-    marginTop: "2px",
-    borderRadius: "50%",
-    backgroundColor: colors.danger,
-    color: "#fff",
-    fontSize: "10px",
-    fontWeight: 800,
-    lineHeight: 1,
   },
 });
