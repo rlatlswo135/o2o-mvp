@@ -3,6 +3,7 @@ import type { ComponentPropsWithRef } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { useId } from "react";
 
+import { breakpoints } from "../breakpoints.stylex.js";
 import { a11yStyles } from "../internal/control-styles.js";
 import { colors, controls } from "../theme.stylex.js";
 
@@ -86,80 +87,64 @@ export function TableCell({ align = "start", ...props }: TableCellProps) {
   );
 }
 
-const narrow = "@media (max-width: 719px)";
-
+// 화면 폭 전체를 쓰는 표. 바깥 테두리 없이 칸 아래 선으로만 나눈다.
 const styles = stylex.create({
   scroller: {
     maxWidth: "100%",
     overflowX: "auto",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: colors.border,
-    borderRadius: controls.radius,
-    backgroundColor: colors.surface,
     outlineStyle: {
       default: "none",
       ":focus-visible": "solid",
     },
     outlineWidth: "2px",
-    outlineOffset: "2px",
+    outlineOffset: "-2px",
     outlineColor: colors.focusRing,
   },
   table: {
     width: "100%",
     borderCollapse: "collapse",
     color: colors.text,
-    fontSize: {
-      default: controls.fontSize,
-      [narrow]: "14px",
-    },
+    fontSize: "13px",
   },
   caption: {
-    padding: "12px 16px 0",
+    padding: "12px 24px 0",
     color: colors.text,
     fontSize: controls.labelFontSize,
-    fontWeight: 600,
+    fontWeight: 650,
     textAlign: "start",
   },
-  // 행 사이 구분선. 머리글·본문의 첫 행은 바깥 테두리·머리글 아래선과 겹치지 않게 뺀다.
+  // 머리글 행은 칸 바탕이 덮어 본문 행만 hover가 보인다.
   row: {
-    borderTopWidth: {
-      default: "1px",
-      ":first-child": 0,
-    },
-    borderTopStyle: "solid",
-    borderTopColor: colors.border,
-    // 머리글 행은 칸 바탕이 덮어 본문 행만 hover가 보인다.
     backgroundColor: {
       default: "transparent",
-      ":hover": "#fdf8f4",
+      ":hover": colors.canvas,
     },
   },
   cell: {
     paddingInline: {
-      default: "20px",
-      // 375px에서 아바타·이름 · 전화번호 · 수정이 한 줄에 들어가는 폭
-      [narrow]: "10px",
+      default: "24px",
+      [breakpoints.compact]: "16px",
     },
+    borderBottomWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomColor: colors.border,
     textAlign: "start",
     verticalAlign: "middle",
     whiteSpace: "nowrap",
   },
   headerCell: {
-    height: "44px",
-    borderBottomWidth: "1px",
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.border,
-    backgroundColor: "#fbf6f1",
+    height: "32px",
+    backgroundColor: colors.canvas,
     color: colors.textMuted,
     fontSize: controls.hintFontSize,
-    fontWeight: 600,
+    fontWeight: 500,
   },
   bodyCell: {
     height: {
-      default: "60px",
-      [narrow]: "56px",
+      default: "40px",
+      [breakpoints.compact]: "48px",
     },
+    paddingBlock: "4px",
     fontVariantNumeric: "tabular-nums",
   },
   alignEnd: {

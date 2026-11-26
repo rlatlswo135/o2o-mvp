@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 
 import * as stylex from "@stylexjs/stylex";
 
-import { colors, radius } from "../theme.stylex.js";
+import { breakpoints } from "../breakpoints.stylex.js";
+import { colors } from "../theme.stylex.js";
 
 export type EmptyStateProps = {
   title: string;
@@ -16,9 +17,6 @@ export type EmptyStateProps = {
 export function EmptyState({ title, description, children }: EmptyStateProps) {
   return (
     <div {...stylex.props(styles.root)}>
-      <span aria-hidden="true" {...stylex.props(styles.icon)}>
-        <span {...stylex.props(styles.drop)} />
-      </span>
       <p {...stylex.props(styles.title)}>{title}</p>
       <p {...stylex.props(styles.description)}>{description}</p>
       {children && <div {...stylex.props(styles.actions)}>{children}</div>}
@@ -26,39 +24,28 @@ export function EmptyState({ title, description, children }: EmptyStateProps) {
   );
 }
 
+// 표 자리에 왼쪽 정렬로 둔다
 const styles = stylex.create({
   root: {
     display: "flex",
     flexDirection: "column",
-    alignItems: "center",
-    gap: "8px",
-    padding: "48px 24px",
-    borderRadius: radius.card,
-    textAlign: "center",
-  },
-  // 매니큐어 방울 장식
-  icon: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: "56px",
-    height: "56px",
-    marginBottom: "8px",
-    borderRadius: "50%",
-    backgroundColor: colors.accentSurface,
-  },
-  drop: {
-    width: "14px",
-    height: "24px",
-    borderRadius: "7px 7px 7px 7px / 10px 10px 7px 7px",
-    backgroundColor: colors.accent,
+    alignItems: "flex-start",
+    gap: "4px",
+    paddingBlock: {
+      default: "32px",
+      [breakpoints.compact]: "24px",
+    },
+    paddingInline: {
+      default: "24px",
+      [breakpoints.compact]: "16px",
+    },
   },
   title: {
     margin: 0,
     color: colors.text,
-    fontSize: "16px",
-    fontWeight: 700,
-    lineHeight: "24px",
+    fontSize: "13px",
+    fontWeight: 650,
+    lineHeight: "20px",
     overflowWrap: "anywhere",
   },
   description: {
@@ -71,8 +58,7 @@ const styles = stylex.create({
   actions: {
     display: "flex",
     flexWrap: "wrap",
-    justifyContent: "center",
     gap: "8px",
-    marginTop: "8px",
+    marginTop: "12px",
   },
 });

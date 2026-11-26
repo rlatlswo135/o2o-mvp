@@ -3,6 +3,7 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "../button/button.js";
 import { a11yStyles } from "../internal/control-styles.js";
+import { colors } from "../theme.stylex.js";
 import { ErrorState } from "./error-state.js";
 
 export type RetryErrorStateProps = {
@@ -15,7 +16,10 @@ export type RetryErrorStateProps = {
   returnFocus?: (() => HTMLElement | null | undefined) | undefined;
 };
 
-/** 조회 실패와 다시 시도. 진행·실패 결과는 화면 문구를 바꾸지 않고 숨긴 알림으로 전한다. */
+/**
+ * 조회 실패와 다시 시도. 진행·실패 결과는 실패 문구를 바꾸지 않고 알림 영역으로 전한다.
+ * 알림 영역은 상자에서는 버튼 아래에 보이고, 한 줄 띠에서는 숨긴다.
+ */
 export function RetryErrorState({
   message,
   tone,
@@ -44,7 +48,7 @@ export function RetryErrorState({
   const notice = retrying ? "다시 불러오는 중이에요." : attempted ? "다시 불러오지 못했어요." : "";
 
   return (
-    <ErrorState tone={tone} message={message}>
+    <ErrorState tone={tone} message={message} label="불러오기 실패">
       <Button
         ref={buttonRef}
         variant="secondary"
@@ -54,9 +58,20 @@ export function RetryErrorState({
       >
         {retrying ? "다시 시도 중" : "다시 시도"}
       </Button>
-      <span aria-live="polite" {...stylex.props(a11yStyles.visuallyHidden)}>
+      <span
+        aria-live="polite"
+        {...stylex.props(tone === "warning" ? a11yStyles.visuallyHidden : styles.status)}
+      >
         {notice}
       </span>
     </ErrorState>
   );
 }
+
+const styles = stylex.create({
+  status: {
+    color: colors.textMuted,
+    fontSize: "12px",
+    lineHeight: "18px",
+  },
+});

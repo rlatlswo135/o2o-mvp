@@ -7,6 +7,7 @@ import { createContext, use, useId, useRef } from "react";
 import type { DataTableEngineOptions } from "./data-table.engine.ts";
 import type { DataTableQuery, ListState } from "./data-table.state.ts";
 
+import { breakpoints } from "../breakpoints.stylex.ts";
 import { EmptyState } from "../empty-state/empty-state.tsx";
 import { RetryErrorState } from "../error-state/retry-error-state.tsx";
 import { a11yStyles } from "../internal/control-styles.ts";
@@ -20,7 +21,7 @@ import {
   TableHeaderCell,
   TableRow,
 } from "../table/table.tsx";
-import { colors, radius } from "../theme.stylex.ts";
+import { colors, controls, radius } from "../theme.stylex.ts";
 import { pageSizeOptions, useDataTableEngine, useTableContext } from "./data-table.engine.ts";
 import { resolveListState } from "./data-table.state.ts";
 
@@ -344,8 +345,6 @@ export const DataTable = {
   Pagination,
 };
 
-const narrow = "@media (max-width: 719px)";
-
 const styles = stylex.create({
   section: {
     display: "flex",
@@ -381,17 +380,17 @@ const styles = stylex.create({
     gap: "12px",
     order: {
       default: 0,
-      [narrow]: 1,
+      [breakpoints.narrow]: 1,
     },
     flexBasis: {
       default: "auto",
-      [narrow]: "100%",
+      [breakpoints.narrow]: "100%",
     },
   },
   dot: {
     display: {
       default: "inline",
-      [narrow]: "none",
+      [breakpoints.narrow]: "none",
     },
     color: colors.textMuted,
     fontSize: "16px",
@@ -403,45 +402,44 @@ const styles = stylex.create({
   actions: {
     marginInlineStart: "auto",
   },
+  // 띠·표·상태가 선으로 이어지도록 사이를 띄우지 않는다
   body: {
     display: "flex",
     flexDirection: "column",
-    gap: "12px",
   },
   footer: {
     display: "flex",
     alignItems: "center",
-    justifyContent: "center",
+    justifyContent: "flex-end",
+    paddingBlock: "8px",
+    paddingInline: {
+      default: "24px",
+      [breakpoints.compact]: "16px",
+    },
   },
   pagination: {
     display: "flex",
     alignItems: "center",
-    gap: "8px",
   },
   pageButton: {
     display: "inline-flex",
     flexShrink: 0,
     alignItems: "center",
     justifyContent: "center",
-    width: "36px",
-    height: "36px",
+    width: controls.buttonHeightSmall,
+    height: controls.buttonHeightSmall,
     padding: 0,
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: colors.borderHover,
-    borderRadius: radius.pill,
+    borderWidth: 0,
+    borderRadius: radius.small,
     backgroundColor: {
-      default: colors.surface,
+      default: "transparent",
       ":hover": colors.neutralSurface,
     },
     color: colors.text,
     fontFamily: "inherit",
-    fontSize: "16px",
-    fontWeight: 600,
+    fontSize: "13px",
     lineHeight: 1,
     cursor: "pointer",
-    transitionProperty: "background-color, border-color, color",
-    transitionDuration: "120ms",
     outlineStyle: {
       default: "none",
       ":focus-visible": "solid",
@@ -451,24 +449,23 @@ const styles = stylex.create({
     outlineColor: colors.focusRing,
   },
   pageButtonDisabled: {
-    borderColor: colors.disabledSurface,
-    backgroundColor: colors.disabledSurface,
+    backgroundColor: "transparent",
     color: colors.disabledText,
     cursor: "not-allowed",
   },
   pageStatus: {
-    minWidth: "72px",
+    minWidth: "48px",
     margin: 0,
-    fontSize: "14px",
+    color: colors.textMuted,
+    fontSize: "13px",
     textAlign: "center",
     fontVariantNumeric: "tabular-nums",
   },
   currentPage: {
     color: colors.text,
-    fontWeight: 700,
+    fontWeight: 650,
   },
   pageCount: {
-    color: colors.textMuted,
     fontWeight: 400,
   },
 });
