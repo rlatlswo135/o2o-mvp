@@ -108,7 +108,8 @@ const styles = stylex.create({
     alignItems: "center",
     justifyContent: "center",
     minWidth: "56px",
-    minHeight: "32px",
+    // 바깥 여백·경계 8px을 빼서 묶음 전체가 입력 높이(40/44px)와 같다
+    minHeight: `calc(${controls.height} - 8px)`,
     paddingInline: "16px",
     borderRadius: radius.small,
     color: {
@@ -121,9 +122,9 @@ const styles = stylex.create({
     },
     boxShadow: {
       default: "none",
-      [stylex.when.siblingBefore(":checked")]: "0 1px 2px rgba(43, 32, 28, 0.12)",
+      [stylex.when.siblingBefore(":checked")]: `0 0 0 1px ${colors.border}`,
     },
-    fontSize: controls.fontSize,
+    fontSize: "13px",
     fontWeight: {
       default: 500,
       [stylex.when.siblingBefore(":checked")]: 600,

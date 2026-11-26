@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 import { createContext, use, useId } from "react";
 
 import { a11yStyles, groupStyles } from "../internal/control-styles.js";
-import { colors, controls, radius } from "../theme.stylex.js";
+import { colors, controls } from "../theme.stylex.js";
 
 export type CheckboxProps = Omit<
   ComponentPropsWithRef<"input">,
@@ -199,7 +199,8 @@ const styles = stylex.create({
     width: "36px",
     height: "20px",
     margin: 0,
-    borderRadius: radius.pill,
+    // radius.pill이 4px로 바뀌어도 썸(원)과 맞게 끝을 둥글게 둔다
+    borderRadius: "10px",
     backgroundColor: {
       default: colors.borderHover,
       ":checked": colors.primary,
