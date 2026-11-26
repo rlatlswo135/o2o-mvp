@@ -6,6 +6,7 @@ import { toast as flameToast, Toaster as FlameToaster } from "flame-ui";
 import type { NoticeTone } from "../notice/notice.js";
 
 import { badgeMark } from "../badge/badge.js";
+import { breakpoints } from "../breakpoints.stylex.js";
 import { colors, controls, radius, shadows } from "../theme.stylex.js";
 
 type ToastTone = Exclude<NoticeTone, "info">;
@@ -63,7 +64,7 @@ export function Toaster() {
 
 function ToastCard({ tone, title, description }: ToastContent & { tone: ToastTone }) {
   return (
-    <div {...stylex.props(styles.card)}>
+    <div {...stylex.props(styles.card, styles.stripe(toneColors[tone]))}>
       <span aria-hidden="true" {...stylex.props(styles.mark, markStyles[tone])}>
         {badgeMark(tone)}
       </span>
@@ -79,18 +80,23 @@ const styles = stylex.create({
   toaster: {
     zIndex: 10,
   },
+  // flame-ui가 컨테이너를 가장자리에서 10px 띄우므로(인라인이라 못 덮는다) 6px을 더해 16px로 맞춘다.
+  // 720px 미만에서는 좌우 16px만 남기고 전체 폭이다
   card: {
     display: "flex",
     alignItems: "flex-start",
     gap: "12px",
-    width: "min(380px, calc(100vw - 20px))",
-    padding: "14px 16px",
+    width: {
+      default: "min(360px, calc(100vw - 32px))",
+      [breakpoints.narrow]: "calc(100vw - 32px)",
+    },
+    marginInlineEnd: "6px",
+    padding: "12px 16px",
     borderWidth: "1px",
     borderStyle: "solid",
     borderColor: colors.border,
     borderRadius: radius.card,
     backgroundColor: colors.surface,
-    boxShadow: shadows.toast,
     color: colors.text,
     cursor: "pointer",
   },
@@ -99,32 +105,43 @@ const styles = stylex.create({
     flexShrink: 0,
     alignItems: "center",
     justifyContent: "center",
-    width: "24px",
-    height: "24px",
+    width: "20px",
+    height: "20px",
     borderRadius: "50%",
     fontSize: controls.hintFontSize,
-    fontWeight: 700,
+    fontWeight: 650,
   },
   content: {
     display: "flex",
     flexDirection: "column",
     flexGrow: 1,
-    gap: "2px",
+    gap: "4px",
     minWidth: 0,
-    paddingBlock: "2px",
-    fontSize: controls.fontSize,
     overflowWrap: "anywhere",
   },
   title: {
     margin: 0,
-    fontWeight: 600,
+    fontSize: "13px",
+    fontWeight: 650,
+    lineHeight: "20px",
   },
   description: {
     margin: 0,
     color: colors.textMuted,
     fontSize: controls.hintFontSize,
+    lineHeight: "18px",
   },
+  // 그림자 + 왼쪽 안쪽 3px 상태색 띠
+  stripe: (color: string) => ({
+    boxShadow: `${shadows.toast}, inset 3px 0 0 ${color}`,
+  }),
 });
+
+const toneColors = {
+  success: colors.success,
+  warning: colors.warning,
+  danger: colors.danger,
+} as const;
 
 const markStyles = stylex.create({
   success: {
