@@ -6,7 +6,6 @@ import { useRef, useState } from "react";
 
 import { Button, Sheet } from "@/shared/ui";
 
-import { colors, radius, shadows } from "../../shared/ui/theme.stylex.ts";
 import { CustomerList } from "./customer-list.tsx";
 import { customerMutationKeys } from "./customers.api.ts";
 import { CreateCustomerForm } from "./forms/create-customer-form.tsx";
@@ -47,29 +46,21 @@ export function CustomersPage() {
 
   return (
     <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.header)}>
-        <p {...stylex.props(styles.eyebrow)}>CUSTOMERS</p>
-        <h1 {...stylex.props(styles.title)}>고객</h1>
-        <p {...stylex.props(styles.description)}>단골 고객의 연락처를 한곳에서 관리해요.</p>
-      </div>
-
-      <div {...stylex.props(styles.card)}>
-        <CustomerList
-          onEdit={handleEdit}
-          editingId={editingId}
-          actions={
-            <Button
-              ref={openButtonRef}
-              aria-haspopup="dialog"
-              aria-expanded={panel?.mode === "create"}
-              aria-controls={panel?.mode === "create" ? panelId : undefined}
-              onClick={handleOpen}
-            >
-              + 고객 등록
-            </Button>
-          }
-        />
-      </div>
+      <CustomerList
+        onEdit={handleEdit}
+        editingId={editingId}
+        actions={
+          <Button
+            ref={openButtonRef}
+            aria-haspopup="dialog"
+            aria-expanded={panel?.mode === "create"}
+            aria-controls={panel?.mode === "create" ? panelId : undefined}
+            onClick={handleOpen}
+          >
+            고객 등록
+          </Button>
+        }
+      />
 
       <Sheet
         id={panelId}
@@ -92,60 +83,12 @@ export function CustomersPage() {
   );
 }
 
-const narrow = "@media (max-width: 719px)";
-
+// 공통 틀의 본문 영역(surface)을 그대로 쓰고 카드로 감싸지 않는다
 const styles = stylex.create({
   page: {
     display: "flex",
     flexDirection: "column",
-    gap: {
-      default: "24px",
-      [narrow]: "20px",
-    },
-  },
-  header: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "6px",
-  },
-  eyebrow: {
-    margin: 0,
-    color: colors.accent,
-    fontSize: "11px",
-    fontWeight: 700,
-    lineHeight: "16px",
-    letterSpacing: "0.14em",
-  },
-  title: {
-    margin: 0,
-    fontSize: {
-      default: "30px",
-      [narrow]: "24px",
-    },
-    fontWeight: 700,
-    lineHeight: {
-      default: "38px",
-      [narrow]: "32px",
-    },
-    letterSpacing: "-0.02em",
-  },
-  description: {
-    margin: 0,
-    color: colors.textMuted,
-    fontSize: "15px",
-    lineHeight: "24px",
-  },
-  card: {
+    flexGrow: 1,
     minWidth: 0,
-    padding: {
-      default: "24px",
-      [narrow]: "16px",
-    },
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: colors.border,
-    borderRadius: radius.card,
-    backgroundColor: colors.surface,
-    boxShadow: shadows.card,
   },
 });

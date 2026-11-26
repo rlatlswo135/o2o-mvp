@@ -12,7 +12,8 @@ import { useState } from "react";
 export const dataTableFeatures = tableFeatures({
   rowPaginationFeature,
   paginatedRowModel: createPaginatedRowModel(),
-  columnMeta: metaHelper<{ align?: "start" | "end" }>(),
+  // width: 1024px 이상에서의 열 폭(예: "200px"). 미만에서는 내용 폭이다
+  columnMeta: metaHelper<{ align?: "start" | "end"; width?: string }>(),
 });
 
 export type DataTableFeatures = typeof dataTableFeatures;

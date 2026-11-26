@@ -104,7 +104,7 @@ function Root<TData extends RowData>({
 
 export type DataTableHeaderProps = {
   children?: ReactNode;
-  /** 머리 줄 오른쪽 끝. 등록 버튼 등 목록에 대한 동작을 둔다. 조회 상태와 관계없이 보인다. */
+  /** 머리 줄 오른쪽 끝. 페이지 크기·등록 버튼 등 목록에 대한 동작을 둔다. */
   actions?: ReactNode;
 };
 
@@ -138,15 +138,13 @@ function PageSize() {
 
   return (
     <div {...stylex.props(styles.pageSize)}>
-      <span aria-hidden="true" {...stylex.props(styles.dot)}>
-        ·
-      </span>
       <label htmlFor={selectId} {...stylex.props(a11yStyles.visuallyHidden)}>
         페이지당 행 수
       </label>
       <div {...stylex.props(styles.pageSizeSelect)}>
         <Select
           id={selectId}
+          size="small"
           value={table.atoms.pagination.get().pageSize}
           // setPageSize는 보던 행을 따라가므로 크기를 바꾸면 첫 페이지로 직접 옮긴다
           onChange={(event) =>
@@ -200,7 +198,11 @@ function Content({
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => (
-                  <TableHeaderCell key={header.id} align={header.column.columnDef.meta?.align}>
+                  <TableHeaderCell
+                    key={header.id}
+                    align={header.column.columnDef.meta?.align}
+                    width={header.column.columnDef.meta?.width}
+                  >
                     {!header.isPlaceholder &&
                       renderTemplate(header.column.columnDef.header, header.getContext())}
                   </TableHeaderCell>
@@ -349,57 +351,54 @@ const styles = stylex.create({
   section: {
     display: "flex",
     flexDirection: "column",
-    gap: "16px",
-    borderRadius: radius.card,
     outlineStyle: {
       default: "none",
       ":focus-visible": "solid",
     },
     outlineWidth: "2px",
-    outlineOffset: "4px",
+    outlineOffset: "-2px",
     outlineColor: colors.focusRing,
   },
+  // 목록 머리 막대. 1024px 미만에서는 줄바꿈해 넘치는 항목이 둘째 줄로 내려간다
   header: {
     display: "flex",
-    flexWrap: "wrap",
+    flexWrap: {
+      default: "nowrap",
+      [breakpoints.compact]: "wrap",
+    },
     alignItems: "center",
     gap: "8px 12px",
+    minHeight: "56px",
+    paddingBlock: "12px",
+    paddingInline: {
+      default: "24px",
+      [breakpoints.compact]: "16px",
+    },
+    borderBottomWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomColor: colors.border,
   },
   count: {
     margin: 0,
-    color: colors.text,
-    fontSize: "18px",
-    fontWeight: 700,
-    lineHeight: "26px",
+    color: colors.textMuted,
+    fontSize: "13px",
+    lineHeight: "20px",
     fontVariantNumeric: "tabular-nums",
+    whiteSpace: "nowrap",
   },
-  // 좁은 화면에서는 건수·등록 버튼 줄 아래로 내린다
   pageSize: {
     display: "flex",
     alignItems: "center",
-    gap: "12px",
-    order: {
-      default: 0,
-      [breakpoints.narrow]: 1,
-    },
-    flexBasis: {
-      default: "auto",
-      [breakpoints.narrow]: "100%",
-    },
-  },
-  dot: {
-    display: {
-      default: "inline",
-      [breakpoints.narrow]: "none",
-    },
-    color: colors.textMuted,
-    fontSize: "16px",
   },
   pageSizeSelect: {
-    width: "120px",
+    width: "96px",
   },
   // 건수가 숨겨져도 동작은 오른쪽에 둔다
   actions: {
+    display: "flex",
+    flexShrink: 0,
+    alignItems: "center",
+    gap: "12px",
     marginInlineStart: "auto",
   },
   // 띠·표·상태가 선으로 이어지도록 사이를 띄우지 않는다

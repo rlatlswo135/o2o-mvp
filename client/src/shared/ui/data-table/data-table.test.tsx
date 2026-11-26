@@ -337,7 +337,6 @@ describe("DataTable 조합", () => {
     const html = render();
     const selectId = /<select id="([^"]+)"/.exec(html)?.[1];
 
-    expect(html).toMatch(/<span aria-hidden="true"[^>]*>·<\/span>/);
     expect(html).toContain(`<label for="${selectId}"`);
     expect(html).toContain(">페이지당 행 수</label>");
     expect([...html.matchAll(/<option[^>]*>([^<]+)<\/option>/g)].map(([, text]) => text)).toEqual([

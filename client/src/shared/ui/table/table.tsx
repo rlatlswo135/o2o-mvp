@@ -56,19 +56,27 @@ export type TableHeaderCellProps = Omit<
 > & {
   /** 숫자 열은 end로 오른쪽 정렬한다. */
   align?: CellAlign | undefined;
+  /** 1024px 이상에서의 열 폭. 미만에서는 내용 폭이다. */
+  width?: string | undefined;
 };
 
 /** 열 머리글. scope 기본값은 col. */
 export function TableHeaderCell({
   align = "start",
   scope = "col",
+  width,
   ...props
 }: TableHeaderCellProps) {
   return (
     <th
       {...props}
       scope={scope}
-      {...stylex.props(styles.cell, styles.headerCell, align === "end" && styles.alignEnd)}
+      {...stylex.props(
+        styles.cell,
+        styles.headerCell,
+        align === "end" && styles.alignEnd,
+        width !== undefined && styles.width(width),
+      )}
     />
   );
 }
@@ -150,4 +158,10 @@ const styles = stylex.create({
   alignEnd: {
     textAlign: "end",
   },
+  width: (width: string) => ({
+    width: {
+      default: width,
+      [breakpoints.compact]: "auto",
+    },
+  }),
 });
