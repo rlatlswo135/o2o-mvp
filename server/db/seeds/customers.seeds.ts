@@ -1,6 +1,11 @@
-import type { SeedRefine } from './index.ts';
+import type { FunctionsVersioning, InferCallbackType } from 'drizzle-seed';
 
-export const refine: SeedRefine = (f) => ({
+import type { db } from '../index.ts';
+import type { customers } from '../schemas/customers.schema.ts';
+
+export const customerRefine = (
+  f: FunctionsVersioning,
+): InferCallbackType<typeof db, { customers: typeof customers }> => ({
   customers: {
     count: 15,
     columns: {
