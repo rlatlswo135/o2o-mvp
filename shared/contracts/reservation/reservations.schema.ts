@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { kst, minuteMs } from "../../date/kst.ts";
+import { pathIdSchema } from "../id.schema.ts";
 
 // 예약 시작·조회 날짜의 연도 범위
 export const minYear = 2000;
@@ -34,17 +35,10 @@ export const reservationSchema = z.object({
   cancelReason: z.string().nullable(),
 });
 
-export const reservationIdSchema = z.object({
-  id: z.coerce.number().int().positive().max(2_147_483_647),
-});
-
 export const reservationListQuerySchema = z.object({
   date: z
     .string()
-    .refine(
-      isSupportedDate,
-      `${minYear}~${maxYear}년 사이의 날짜만 조회할 수 있어요.`,
-    ),
+    .refine(isSupportedDate, `${minYear}~${maxYear}년 사이의 날짜만 조회할 수 있어요.`),
   includeCancelled: z.stringbool().default(false),
 });
 
@@ -54,10 +48,7 @@ export const reservationInputSchema = z.object({
   treatmentIds: z
     .array(recordIdSchema)
     .min(1, "시술을 1개 이상 선택해주세요.")
-    .refine(
-      (ids) => new Set(ids).size === ids.length,
-      "같은 시술을 두 번 선택할 수 없어요.",
-    ),
+    .refine((ids) => new Set(ids).size === ids.length, "같은 시술을 두 번 선택할 수 없어요."),
   startAt: z
     .number()
     .int()
@@ -67,12 +58,10 @@ export const reservationInputSchema = z.object({
     ),
 });
 
-export const reservationUpdateInputSchema = reservationInputSchema.extend(
-  reservationIdSchema.shape,
-);
+export const reservationUpdateInputSchema = reservationInputSchema.extend(pathIdSchema.shape);
 
 // 클라이언트가 parse한 값을 서버가 다시 parse한다. 공백만 있으면 사유 없음이다.
-export const reservationCancelInputSchema = reservationIdSchema.extend({
+export const reservationCancelInputSchema = pathIdSchema.extend({
   reason: z
     .string()
     .trim()
@@ -102,12 +91,8 @@ export type ReservationCustomer = z.output<typeof reservationCustomerSchema>;
 export type ReservationTreatment = z.output<typeof reservationTreatmentSchema>;
 export type ReservationListQuery = z.input<typeof reservationListQuerySchema>;
 export type ReservationInput = z.output<typeof reservationInputSchema>;
-export type ReservationUpdateInput = z.output<
-  typeof reservationUpdateInputSchema
->;
-export type ReservationCancelInput = z.output<
-  typeof reservationCancelInputSchema
->;
+export type ReservationUpdateInput = z.output<typeof reservationUpdateInputSchema>;
+export type ReservationCancelInput = z.output<typeof reservationCancelInputSchema>;
 export type ReservationRejection = z.output<typeof reservationRejectionSchema>;
 
 function isSupportedYear(year: number) {

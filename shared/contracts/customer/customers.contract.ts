@@ -2,8 +2,8 @@ import { oc } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
+import { pathIdSchema } from "../id.schema.ts";
 import {
-  customerIdSchema,
   customerInputSchema,
   customerSchema,
   customerUpdateInputSchema,
@@ -17,7 +17,7 @@ export const customersContract = {
   list: oc.meta(openapi({ method: "GET", path: "/customers" })).output(z.array(customerSchema)),
   get: oc
     .meta(openapi({ method: "GET", path: "/customers/{id}" }))
-    .input(customerIdSchema)
+    .input(pathIdSchema)
     .output(customerSchema)
     .errors({ NOT_FOUND: {} }),
   create: oc
@@ -28,7 +28,7 @@ export const customersContract = {
   // 삭제할때 보통 output? -> 204 + noContent .... id만 받는 것도 스키마로? Pipe처럼 @Param이런건 없나 -> 아 이미 oRPC쓰기로했으니 그 계약은 여기책임.
   delete: oc
     .meta(openapi({ method: "DELETE", path: "/customers/{id}", successStatus: 204 }))
-    .input(customerIdSchema)
+    .input(pathIdSchema)
     .errors({ NOT_FOUND: {} }),
   update: oc
     .meta(openapi({ method: "PUT", path: "/customers/{id}" }))
