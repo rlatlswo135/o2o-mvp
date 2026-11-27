@@ -1,29 +1,57 @@
+import type {
+  Reservation,
+  ReservationCancelInput,
+  ReservationInput,
+  ReservationRejection,
+  ReservationUpdateInput,
+} from '@o2o/shared/contracts';
+
 import { Injectable } from '@nestjs/common';
 
-import { ReservationsRepository } from './reservations.repository.ts';
+import type {
+  Created,
+  NotFound,
+  Rejected,
+  ServiceResult,
+  Updated,
+} from '@/shared/service-result.js';
 
-// TODO: 컨트롤러와 e2e 테스트가 요구하는 메서드·결과 타입을 직접 만든다. RESERVATION-TRANSACTION-TODO.md 참고.
+import { ReservationsRepository } from './reservations.repository.js';
+
+// 서비스는 HTTP와 oRPC를 모른다. 무슨 일이 있었는지(kind)만 돌려주고, 응답 코드로 바꾸는 일은 컨트롤러가 한다.
+// 거부·없음·이미 취소는 예외가 아니라 결과다. 예외는 '저장이 실패했다'는 뜻으로만 남겨 둔다.
+type AlreadyCancelled = ServiceResult<'already_cancelled', { reservation: Reservation }>;
+export type CreateReservationResult =
+  | Created<{ reservation: Reservation }>
+  | Rejected<ReservationRejection>;
+export type UpdateReservationResult =
+  | Updated<{ reservation: Reservation }>
+  | NotFound
+  | AlreadyCancelled
+  | Rejected<ReservationRejection>;
+export type CancelReservationResult =
+  | ServiceResult<'cancelled', { reservation: Reservation }>
+  | NotFound
+  | AlreadyCancelled;
+
 @Injectable()
 export class ReservationsService {
   constructor(private readonly reservations: ReservationsRepository) {}
 
-  getReservations() {
-    return null;
+  /** date는 계약이 2000~2099년의 YYYY-MM-DD로 확인한 값이다. */
+  getReservations(_date: string, _includeCancelled: boolean): Promise<Reservation[]> {
+    throw new Error('단위 5에서 구현');
   }
 
-  getReservationById() {
-    return null;
+  createReservation(_input: ReservationInput): Promise<CreateReservationResult> {
+    throw new Error('단위 4에서 구현');
   }
 
-  async createReservation() {
-    return null;
+  updateReservation(_input: ReservationUpdateInput): Promise<UpdateReservationResult> {
+    throw new Error('단위 6에서 구현');
   }
 
-  async updateReservation() {
-    return null;
-  }
-
-  async cancelReservation() {
-    return null;
+  cancelReservation(_input: ReservationCancelInput): Promise<CancelReservationResult> {
+    throw new Error('단위 7에서 구현');
   }
 }

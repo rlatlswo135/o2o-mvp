@@ -2,15 +2,14 @@ import type { Customer, CustomerInput, CustomerUpdateInput } from '@o2o/shared/c
 
 import { Injectable } from '@nestjs/common';
 
+import type { Created, Deleted, Duplicate, NotFound, Updated } from '@/shared/service-result.js';
+
 import { CustomersRepository } from './customers.repository.js';
 
 // 서비스는 HTTP와 oRPC를 모른다. 결과만 돌려주고, 응답 코드로 바꾸는 일은 컨트롤러가 한다.
-export type CreateCustomerResult = { kind: 'created'; customer: Customer } | { kind: 'duplicate' };
-export type DeleteCustomerResult = { kind: 'deleted' } | { kind: 'not_found' };
-export type UpdateCustomerResult =
-  | { kind: 'updated'; customer: Customer }
-  | { kind: 'not_found' }
-  | { kind: 'duplicate' };
+export type CreateCustomerResult = Created<{ customer: Customer }> | Duplicate;
+export type DeleteCustomerResult = Deleted | NotFound;
+export type UpdateCustomerResult = Updated<{ customer: Customer }> | NotFound | Duplicate;
 
 @Injectable()
 export class CustomersService {

@@ -20,7 +20,8 @@ export class ReservationsController {
       create: implement(contract.reservations.create).handler(async ({ input, errors }) => {
         const result = await this.reservationService.createReservation(input);
         if (result.kind === 'rejected') {
-          throw errors.UNPROCESSABLE_CONTENT({ data: result.rejection });
+          const { kind: _kind, ...data } = result;
+          throw errors.UNPROCESSABLE_CONTENT({ data });
         }
         return result.reservation;
       }),
@@ -33,8 +34,10 @@ export class ReservationsController {
             throw errors.NOT_FOUND();
           case 'already_cancelled':
             throw errors.CONFLICT({ data: { reservation: result.reservation } });
-          case 'rejected':
-            throw errors.UNPROCESSABLE_CONTENT({ data: result.rejection });
+          case 'rejected': {
+            const { kind: _kind, ...data } = result;
+            throw errors.UNPROCESSABLE_CONTENT({ data });
+          }
         }
       }),
       cancel: implement(contract.reservations.cancel).handler(async ({ input, errors }) => {

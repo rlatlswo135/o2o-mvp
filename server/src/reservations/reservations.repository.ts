@@ -1,8 +1,6 @@
-import { reservations, reservationTreatments } from '@db/schemas/reservations.schema.ts';
-import { treatments } from '@db/schemas/treatments.schema.ts';
+import { reservations, reservationTreatments } from '@db/schemas/reservations.schema.js';
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { Reservation } from '@o2o/shared/contracts';
 import { asc, desc, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
