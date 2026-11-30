@@ -67,12 +67,23 @@ export class ReservationsRepository {
 
     // 시술은 잠금을 얻은 뒤 새 문장으로 읽는다. READ COMMITTED는 문장마다 새 시점을 보므로 앞선 요청이
     // 커밋한 시술까지 보인다. 조인 한 문장으로 잠그면 기다린 뒤 본문만 새 값이고 시술은 옛 값으로 남는다.
-    const treatmentRows = await tx
-      .select()
-      .from(reservationTreatments)
-      .where(eq(reservationTreatments.reservationId, id))
-      .orderBy(asc(reservationTreatments.position));
-    return toReservation(row, treatmentRows);
+    return toReservation(row, await this.findTreatmentRows(id, tx));
+  }
+
+  /**
+   * 취소 시각·사유만 채우고 본문·시술은 그대로 둔다. 취소되지 않은 행만 고치므로 최초 취소가 덮이지 않고,
+   * 잠금 없이 불려 다른 취소와 겹치면 예외로 롤백한다(I5).
+   */
+  async cancel(id: number, reason: string | null, tx?: Transaction): Promise<Reservation> {
+    const [row] = await (tx ?? this.db)
+      .update(reservations)
+      .set({ cancelledAt: new Date(), cancelReason: reason })
+      .where(and(eq(reservations.id, id), isNull(reservations.cancelledAt)))
+      .returning();
+    if (!row) throw new Error('취소되지 않은 예약을 찾지 못해 취소하지 않았어요.');
+
+    const reservationTreatments = await this.findTreatmentRows(id, tx);
+    return toReservation(row, reservationTreatments);
   }
 
   /**
@@ -83,6 +94,14 @@ export class ReservationsRepository {
     return tx
       ? this.updateWith(tx, id, draft)
       : this.db.transaction((own) => this.updateWith(own, id, draft));
+  }
+
+  private findTreatmentRows(reservationId: number, tx?: Transaction) {
+    return (tx ?? this.db)
+      .select()
+      .from(reservationTreatments)
+      .where(eq(reservationTreatments.reservationId, reservationId))
+      .orderBy(asc(reservationTreatments.position));
   }
 
   private async insertWith(tx: Transaction, draft: ReservationDraft): Promise<Reservation> {

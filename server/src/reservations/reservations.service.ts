@@ -114,8 +114,18 @@ export class ReservationsService {
     });
   }
 
-  cancelReservation(_input: ReservationCancelInput): Promise<CancelReservationResult> {
-    throw new Error('단위 7에서 구현');
+  // 수정과 같은 순서(잠금 → 판단 → 쓰기)로 행을 다룬다. 두 취소나 수정·취소가 겹치면 뒤 요청은 잠금에서
+  // 기다렸다가 앞 요청이 남긴 취소를 읽고 409로 끝나므로, 최초 취소가 덮이거나 되살아나지 않는다(I5).
+  cancelReservation(input: ReservationCancelInput): Promise<CancelReservationResult> {
+    return this.transaction.run(async (tx) => {
+      const current = await this.reservations.findForUpdate(input.id, tx);
+      if (!current) return { kind: 'not_found' };
+
+      if (current.cancelledAt !== null) return { kind: 'already_cancelled', reservation: current };
+
+      const reservation = await this.reservations.cancel(current.id, input.reason, tx);
+      return { kind: 'cancelled', reservation };
+    });
   }
 
   private async resolveCustomer(
