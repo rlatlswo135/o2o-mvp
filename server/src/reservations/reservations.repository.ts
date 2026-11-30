@@ -8,7 +8,12 @@ import { and, asc, eq, gte, isNull, lt } from 'drizzle-orm';
 
 import type { Transaction } from '@/shared/transaction/transaction.service.js';
 
-import { toReservation, toReservations } from './reservations.mapper.js';
+import {
+  toReservation,
+  toReservationInsert,
+  toReservations,
+  toReservationTreatmentInserts,
+} from './reservations.mapper.js';
 
 /** 저장할 예약. 고객·시술 스냅샷과 종료 시각은 서비스가 확인·계산해서 정한다. */
 export type ReservationDraft = {
@@ -52,36 +57,69 @@ export class ReservationsRepository {
       : this.db.transaction((own) => this.insertWith(own, draft));
   }
 
-  private async insertWith(tx: Transaction, draft: ReservationDraft): Promise<Reservation> {
-    const [row] = await tx
-      .insert(reservations)
-      .values({
-        customerId: draft.customer.id,
-        customerName: draft.customer.name,
-        customerPhone: draft.customer.phone,
-        startAt: new Date(draft.startAt),
-        endAt: new Date(draft.endAt),
-      })
-      .returning();
-    if (!row) throw new Error('예약을 저장했지만 저장한 행을 돌려받지 못했어요.');
+  /**
+   * 수정·취소가 판단하기 전에 부른다. 본문 행을 FOR UPDATE로 잠가, 같은 예약을 다루는 다른 요청은
+   * 이 트랜잭션이 끝날 때까지 여기서 기다린다. 잠금은 트랜잭션 안에서만 의미가 있어 tx를 꼭 받는다.
+   */
+  async findForUpdate(id: number, tx: Transaction): Promise<Reservation | undefined> {
+    const [row] = await tx.select().from(reservations).where(eq(reservations.id, id)).for('update');
+    if (!row) return undefined;
 
+    // 시술은 잠금을 얻은 뒤 새 문장으로 읽는다. READ COMMITTED는 문장마다 새 시점을 보므로 앞선 요청이
+    // 커밋한 시술까지 보인다. 조인 한 문장으로 잠그면 기다린 뒤 본문만 새 값이고 시술은 옛 값으로 남는다.
+    const treatmentRows = await tx
+      .select()
+      .from(reservationTreatments)
+      .where(eq(reservationTreatments.reservationId, id))
+      .orderBy(asc(reservationTreatments.position));
+    return toReservation(row, treatmentRows);
+  }
+
+  /**
+   * 본문을 고치고 그 예약의 시술 행만 지운 뒤 draft 순서대로 다시 넣는다.
+   * 취소되지 않은 행만 고친다. 잠금 없이 불려 취소와 겹쳐도 취소를 덮어쓰지 않고 예외로 롤백한다.
+   */
+  update(id: number, draft: ReservationDraft, tx?: Transaction): Promise<Reservation> {
+    return tx
+      ? this.updateWith(tx, id, draft)
+      : this.db.transaction((own) => this.updateWith(own, id, draft));
+  }
+
+  private async insertWith(tx: Transaction, draft: ReservationDraft): Promise<Reservation> {
+    const [row] = await tx.insert(reservations).values(toReservationInsert(draft)).returning();
+    if (!row) throw new Error('예약을 저장했지만 저장한 행을 돌려받지 못했어요.');
+    return this.insertTreatments(tx, row, draft.treatments);
+  }
+
+  private async updateWith(
+    tx: Transaction,
+    id: number,
+    draft: ReservationDraft,
+  ): Promise<Reservation> {
+    const [row] = await tx
+      .update(reservations)
+      .set(toReservationInsert(draft))
+      .where(and(eq(reservations.id, id), isNull(reservations.cancelledAt)))
+      .returning();
+    if (!row) throw new Error('취소되지 않은 예약을 찾지 못해 수정하지 않았어요.');
+
+    await tx.delete(reservationTreatments).where(eq(reservationTreatments.reservationId, id));
+    return this.insertTreatments(tx, row, draft.treatments);
+  }
+
+  private async insertTreatments(
+    tx: Transaction,
+    row: typeof reservations.$inferSelect,
+    treatments: ReservationTreatment[],
+  ): Promise<Reservation> {
     const treatmentRows = await tx
       .insert(reservationTreatments)
-      .values(
-        draft.treatments.map((treatment, position) => ({
-          reservationId: row.id,
-          position,
-          treatmentId: treatment.id,
-          name: treatment.name,
-          duration: treatment.duration,
-        })),
-      )
+      .values(toReservationTreatmentInserts(row.id, treatments))
       .returning();
 
     return toReservation(
-      treatmentRows
-        .toSorted((a, b) => a.position - b.position)
-        .map((treatmentRow) => ({ reservations: row, reservationTreatments: treatmentRow })),
+      row,
+      treatmentRows.toSorted((a, b) => a.position - b.position),
     );
   }
 }

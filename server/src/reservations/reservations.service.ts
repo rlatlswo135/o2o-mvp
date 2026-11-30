@@ -69,12 +69,49 @@ export class ReservationsService {
     });
   }
 
-  async updateReservation(_input: ReservationUpdateInput): Promise<UpdateReservationResult> {
-    await this.transaction.run(async (tx) => {
-      // 업데이트
-      // reservaton treatment
+  // 먼저 본문 행을 잠그고 읽은 뒤 판단한다. 같은 예약을 다루는 수정·취소는 이 잠금 앞에서 줄을 서므로
+  // 읽은 '미취소'가 쓰기 때까지 유지된다(I5). 그대로 둔 고객·시술은 예약 당시 값을 쓰고, 새로 고른 것만
+  // 마스터에서 확인한다(I3). 종료 시각은 합친 스냅샷으로 다시 계산한다(I1).
+  updateReservation(input: ReservationUpdateInput): Promise<UpdateReservationResult> {
+    return this.transaction.run(async (tx) => {
+      const current = await this.reservations.findForUpdate(input.id, tx);
+      if (!current) return { kind: 'not_found' };
+
+      if (current.cancelledAt !== null) return { kind: 'already_cancelled', reservation: current };
+
+      const customer =
+        input.customerId === current.customer.id
+          ? { kind: 'ok' as const, customer: current.customer }
+          : await this.resolveCustomer(input.customerId, tx);
+
+      if (customer.kind === 'rejected') return customer;
+
+      const kept = new Map(current.treatments.map((item) => [item.id, item]));
+      const added = await this.snapshotTreatments(
+        input.treatmentIds.filter((id) => !kept.has(id)),
+        tx,
+      );
+      if (added.kind === 'rejected') return added;
+
+      // 요청 순서대로 기존 것은 예약 당시 값, 새것은 방금 확인한 마스터 값으로 합친다
+      const fresh = new Map(added.snapshot.map((item) => [item.id, item]));
+      const snapshot = input.treatmentIds.flatMap((id) => kept.get(id) ?? fresh.get(id) ?? []);
+
+      const endAt = computeEndAt(input.startAt, snapshot);
+      if (endAt.kind === 'rejected') return endAt;
+
+      const reservation = await this.reservations.update(
+        current.id,
+        {
+          customer: customer.customer,
+          treatments: snapshot,
+          startAt: input.startAt,
+          endAt: endAt.endAt,
+        },
+        tx,
+      );
+      return { kind: 'updated', reservation };
     });
-    throw new Error('단위 6에서 구현');
   }
 
   cancelReservation(_input: ReservationCancelInput): Promise<CancelReservationResult> {

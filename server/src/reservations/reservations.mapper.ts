@@ -1,46 +1,79 @@
 import type { reservations, reservationTreatments } from '@db/schemas/reservations.schema.js';
-import type { Reservation } from '@o2o/shared/contracts';
+import type { Reservation, ReservationTreatment } from '@o2o/shared/contracts';
+
+import type { ReservationDraft } from './reservations.repository.js';
+
+type ReservationRow = typeof reservations.$inferSelect;
+type ReservationTreatmentRow = typeof reservationTreatments.$inferSelect;
+type ReservationInsert = typeof reservations.$inferInsert;
+type ReservationTreatmentInsert = typeof reservationTreatments.$inferInsert;
 
 /** 예약 본문과 시술 행의 조인 결과. 예약 하나가 시술 수만큼 행으로 늘어난다. */
 type ReservationJoinRow = {
-  reservations: typeof reservations.$inferSelect;
-  reservationTreatments: typeof reservationTreatments.$inferSelect;
+  reservations: ReservationRow;
+  reservationTreatments: ReservationTreatmentRow;
 };
 
-/** 한 예약의 행들만 받는다. 저장 직후처럼 행이 하나도 없을 수 없는 곳에서 쓴다. */
-export function toReservation(rows: ReservationJoinRow[]): Reservation {
-  const [reservation] = toReservations(rows);
-  if (!reservation) throw new Error('저장한 예약을 응답으로 만들지 못했어요.');
-  return reservation;
+export function toReservation(
+  row: ReservationRow,
+  treatmentRows: ReservationTreatmentRow[],
+): Reservation {
+  if (treatmentRows.length === 0) throw new Error('예약을 응답으로 만들 시술 행이 없어요.');
+
+  return {
+    id: row.id,
+    customer: { id: row.customerId, name: row.customerName, phone: row.customerPhone },
+    treatments: treatmentRows.map(({ treatmentId, name, duration }) => ({
+      id: treatmentId,
+      name,
+      duration,
+    })),
+    startAt: row.startAt.getTime(),
+    endAt: row.endAt.getTime(),
+    cancelledAt: row.cancelledAt?.getTime() ?? null,
+    cancelReason: row.cancelReason,
+  };
 }
 
-/** 조인 행을 예약 단위로 묶는다. 행은 예약별로, 예약 안에서는 시술 순서(position)대로 와야 한다. */
+/** 조인 행을 예약별로 묶고, 조회 순서와 각 예약의 시술 순서를 유지한다. */
 export function toReservations(rows: ReservationJoinRow[]): Reservation[] {
-  const grouped = new Map<number, Reservation>();
+  const grouped = new Map<
+    number,
+    { row: ReservationRow; treatmentRows: ReservationTreatmentRow[] }
+  >();
 
   for (const { reservations: row, reservationTreatments: treatmentRow } of rows) {
-    const treatment = {
-      id: treatmentRow.treatmentId,
-      name: treatmentRow.name,
-      duration: treatmentRow.duration,
-    };
     const reservation = grouped.get(row.id);
-
-    if (reservation) {
-      reservation.treatments.push(treatment);
-      continue;
-    }
-
-    grouped.set(row.id, {
-      id: row.id,
-      customer: { id: row.customerId, name: row.customerName, phone: row.customerPhone },
-      treatments: [treatment],
-      startAt: row.startAt.getTime(),
-      endAt: row.endAt.getTime(),
-      cancelledAt: row.cancelledAt?.getTime() ?? null,
-      cancelReason: row.cancelReason,
-    });
+    if (reservation) reservation.treatmentRows.push(treatmentRow);
+    else grouped.set(row.id, { row, treatmentRows: [treatmentRow] });
   }
 
-  return [...grouped.values()];
+  return Array.from(grouped.values(), ({ row, treatmentRows }) =>
+    toReservation(row, treatmentRows),
+  );
+}
+
+/** 예약 draft를 본문 행 쓰기 값으로 바꾼다. 등록(insert)과 수정(set)이 함께 쓴다. */
+export function toReservationInsert(draft: ReservationDraft): ReservationInsert {
+  return {
+    customerId: draft.customer.id,
+    customerName: draft.customer.name,
+    customerPhone: draft.customer.phone,
+    startAt: new Date(draft.startAt),
+    endAt: new Date(draft.endAt),
+  };
+}
+
+/** 시술 스냅샷을 요청 순서대로 position을 매겨 시술 행 쓰기 값으로 바꾼다. */
+export function toReservationTreatmentInserts(
+  reservationId: number,
+  treatments: ReservationTreatment[],
+): ReservationTreatmentInsert[] {
+  return treatments.map((treatment, position) => ({
+    reservationId,
+    position,
+    treatmentId: treatment.id,
+    name: treatment.name,
+    duration: treatment.duration,
+  }));
 }
