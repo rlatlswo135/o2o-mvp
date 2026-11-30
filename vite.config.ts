@@ -2,6 +2,8 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
   fmt: {
+    // TanStack 라우터 플러그인이 생성하는 파일. 고쳐도 다시 생성되면 서식이 돌아간다.
+    ignorePatterns: ["client/src/routeTree.gen.ts"],
     sortImports: {
       groups: [
         "type-import",
