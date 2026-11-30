@@ -1,3 +1,4 @@
+import type { Reservation, ReservationCustomer, ReservationTreatment } from '@o2o/shared/contracts';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { reservations, reservationTreatments } from '@db/schemas/reservations.schema.js';
@@ -5,24 +6,24 @@ import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, eq, gte, isNull, lt } from 'drizzle-orm';
 
-// 이미 시작된 트랜잭션 안에서 쿼리하는 통로. 한 작업의 모든 쿼리는 루트 db가 아니라 이것으로 한다.
-export type Transaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
+import type { Transaction } from '@/shared/transaction/transaction.service.js';
+
+import { toReservation, toReservations } from './reservations.mapper.js';
+
+/** 저장할 예약. 고객·시술 스냅샷과 종료 시각은 서비스가 확인·계산해서 정한다. */
+export type ReservationDraft = {
+  customer: ReservationCustomer;
+  treatments: ReservationTreatment[];
+  startAt: number;
+  endAt: number;
+};
 
 @Injectable()
 export class ReservationsRepository {
   constructor(@InjectDrizzle() private readonly db: NodePgDatabase) {}
 
-  /**
-   * 서비스가 '여기부터 여기까지 한 작업'을 정한다. work가 정상 종료하면 커밋, 예외를 던지면 롤백한다.
-   * work의 반환값과 예외는 그대로 호출자에게 간다. 거부 결과를 반환하는 것은 롤백 신호가 아니므로
-   * 거부 판단은 쓰기 전에 끝내야 한다.
-   */
-  transaction<T>(work: (tx: Transaction) => Promise<T>): Promise<T> {
-    return this.db.transaction(work);
-  }
-
-  async findAll(from: Date, to: Date, includeCancelled: boolean): Promise<ReservationJoinRow[]> {
-    return this.db
+  async findAll(from: Date, to: Date, includeCancelled: boolean): Promise<Reservation[]> {
+    const rows = await this.db
       .select({ reservations, reservationTreatments })
       .from(reservations)
       .innerJoin(reservationTreatments, eq(reservationTreatments.reservationId, reservations.id))
@@ -38,10 +39,49 @@ export class ReservationsRepository {
         asc(reservations.id),
         asc(reservationTreatments.position),
       );
+    return toReservations(rows);
+  }
+
+  /**
+   * 본문을 먼저 넣어 예약 id를 받고, 그 id로 시술 스냅샷을 요청 순서(position)대로 넣는다.
+   * 두 번 쓰므로 tx가 없으면 스스로 트랜잭션을 열어 둘을 묶는다.
+   */
+  insert(draft: ReservationDraft, tx?: Transaction): Promise<Reservation> {
+    return tx
+      ? this.insertWith(tx, draft)
+      : this.db.transaction((own) => this.insertWith(own, draft));
+  }
+
+  private async insertWith(tx: Transaction, draft: ReservationDraft): Promise<Reservation> {
+    const [row] = await tx
+      .insert(reservations)
+      .values({
+        customerId: draft.customer.id,
+        customerName: draft.customer.name,
+        customerPhone: draft.customer.phone,
+        startAt: new Date(draft.startAt),
+        endAt: new Date(draft.endAt),
+      })
+      .returning();
+    if (!row) throw new Error('예약을 저장했지만 저장한 행을 돌려받지 못했어요.');
+
+    const treatmentRows = await tx
+      .insert(reservationTreatments)
+      .values(
+        draft.treatments.map((treatment, position) => ({
+          reservationId: row.id,
+          position,
+          treatmentId: treatment.id,
+          name: treatment.name,
+          duration: treatment.duration,
+        })),
+      )
+      .returning();
+
+    return toReservation(
+      treatmentRows
+        .toSorted((a, b) => a.position - b.position)
+        .map((treatmentRow) => ({ reservations: row, reservationTreatments: treatmentRow })),
+    );
   }
 }
-
-export type ReservationJoinRow = {
-  reservations: typeof reservations.$inferSelect;
-  reservationTreatments: typeof reservationTreatments.$inferSelect;
-};

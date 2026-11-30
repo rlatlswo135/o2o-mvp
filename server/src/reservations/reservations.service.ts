@@ -3,6 +3,7 @@ import type {
   ReservationCancelInput,
   ReservationInput,
   ReservationRejection,
+  ReservationTreatment,
   ReservationUpdateInput,
 } from '@o2o/shared/contracts';
 
@@ -16,28 +17,60 @@ import type {
   ServiceResult,
   Updated,
 } from '@/shared/service-result.js';
+import type { Transaction } from '@/shared/transaction/transaction.service.js';
 
-import type { ReservationJoinRow } from './reservations.repository.js';
+import { TransactionService } from '@/shared/transaction/transaction.service.js';
 
+import type { ReservationDraft } from './reservations.repository.js';
+
+import { CustomersRepository } from '../customers/customers.repository.js';
+import { TreatmentsRepository } from '../treatments/treatments.repository.js';
 import { ReservationsRepository } from './reservations.repository.js';
 
 @Injectable()
 export class ReservationsService {
-  constructor(private readonly reservations: ReservationsRepository) {}
+  constructor(
+    private readonly transaction: TransactionService,
+    private readonly reservations: ReservationsRepository,
+    private readonly customers: CustomersRepository,
+    private readonly treatments: TreatmentsRepository,
+  ) {}
 
   /** date는 계약이 2000~2099년의 YYYY-MM-DD로 확인한 값이다. */
   async getReservations(date: string, includeCancelled: boolean): Promise<Reservation[]> {
     const { from, to } = kst.parseDate(date)!.dayRange();
-    const rows = await this.reservations.findAll(new Date(from), new Date(to), includeCancelled);
-    return toReservations(rows);
+    return this.reservations.findAll(new Date(from), new Date(to), includeCancelled);
   }
 
-  createReservation(_input: ReservationInput): Promise<CreateReservationResult> {
-    throw new Error('단위 4에서 구현');
+  // 클라이언트는 id와 시작 시각만 보낸다. 이름·전화·시술명·소요시간은 마스터에서, 종료 시각은 계산으로 정한다(I4).
+  // 확인·계산(거부 판단)을 모두 끝낸 뒤에 쓴다. 거부는 반환일 뿐 롤백 신호가 아니라서,
+  // 쓰고 나서 거부하면 쓴 행이 커밋된다.
+  createReservation(input: ReservationInput): Promise<CreateReservationResult> {
+    return this.transaction.run(async (tx) => {
+      const customer = await this.resolveCustomer(input.customerId, tx);
+      if (customer.kind === 'rejected') return customer;
+
+      const treatments = await this.snapshotTreatments(input.treatmentIds, tx);
+      if (treatments.kind === 'rejected') return treatments;
+
+      const endAt = computeEndAt(input.startAt, treatments.snapshot);
+      if (endAt.kind === 'rejected') return endAt;
+
+      const reservation = await this.reservations.insert(
+        {
+          customer: customer.customer,
+          treatments: treatments.snapshot,
+          startAt: input.startAt,
+          endAt: endAt.endAt,
+        },
+        tx,
+      );
+      return { kind: 'created', reservation };
+    });
   }
 
   async updateReservation(_input: ReservationUpdateInput): Promise<UpdateReservationResult> {
-    await this.reservations.transaction(async (tx) => {
+    await this.transaction.run(async (tx) => {
       // 업데이트
       // reservaton treatment
     });
@@ -47,36 +80,55 @@ export class ReservationsService {
   cancelReservation(_input: ReservationCancelInput): Promise<CancelReservationResult> {
     throw new Error('단위 7에서 구현');
   }
-}
 
-function toReservations(rows: ReservationJoinRow[]): Reservation[] {
-  const grouped = new Map<number, Reservation>();
-
-  for (const { reservations: row, reservationTreatments: treatmentRow } of rows) {
-    const treatment = {
-      id: treatmentRow.treatmentId,
-      name: treatmentRow.name,
-      duration: treatmentRow.duration,
-    };
-    const reservation = grouped.get(row.id);
-
-    if (reservation) {
-      reservation.treatments.push(treatment);
-      continue;
-    }
-
-    grouped.set(row.id, {
-      id: row.id,
-      customer: { id: row.customerId, name: row.customerName, phone: row.customerPhone },
-      treatments: [treatment],
-      startAt: row.startAt.getTime(),
-      endAt: row.endAt.getTime(),
-      cancelledAt: row.cancelledAt?.getTime() ?? null,
-      cancelReason: row.cancelReason,
-    });
+  private async resolveCustomer(
+    customerId: number,
+    tx: Transaction,
+  ): Promise<
+    ServiceResult<'ok', { customer: ReservationDraft['customer'] }> | Rejected<ReservationRejection>
+  > {
+    const customer = await this.customers.findById(customerId, tx);
+    if (!customer) return { kind: 'rejected', reason: 'customer_not_found' };
+    return { kind: 'ok', customer };
   }
 
-  return [...grouped.values()];
+  /** 받은 id 순서대로 마스터 값을 스냅샷으로 만든다. 수정에서는 새로 고른 id만 넘긴다(I3). */
+  private async snapshotTreatments(
+    treatmentIds: number[],
+    tx: Transaction,
+  ): Promise<
+    ServiceResult<'ok', { snapshot: ReservationTreatment[] }> | Rejected<ReservationRejection>
+  > {
+    const rows = await this.treatments.findByIds(treatmentIds, tx);
+    const found = new Map(rows.map((item) => [item.id, item]));
+
+    const snapshot: ReservationTreatment[] = [];
+    const missing: number[] = [];
+
+    treatmentIds.forEach((id) => {
+      const treatment = found.get(id);
+      // 스냅샷에는 예약에 남길 필드만 담는다(가격은 담지 않는다).
+      if (treatment)
+        snapshot.push({ id: treatment.id, name: treatment.name, duration: treatment.duration });
+      else missing.push(id);
+    });
+
+    if (missing.length > 0) {
+      return { kind: 'rejected', reason: 'treatment_not_found', treatmentIds: missing };
+    }
+    return { kind: 'ok', snapshot };
+  }
+}
+
+// I1: 종료 시각 = 시작 시각 + 이 예약 스냅샷의 소요시간 합. 달력 밖이면 계산할 수 없다
+function computeEndAt(
+  startAt: number,
+  treatments: ReservationTreatment[],
+): ServiceResult<'ok', { endAt: number }> | Rejected<ReservationRejection> {
+  const minutes = treatments.reduce((sum, item) => sum + item.duration, 0);
+  const endAt = kst(startAt).addMinutes(minutes);
+  if (!endAt) return { kind: 'rejected', reason: 'schedule_out_of_range' };
+  return { kind: 'ok', endAt: endAt.ms };
 }
 
 // 서비스는 HTTP와 oRPC를 모른다. 무슨 일이 있었는지(kind)만 돌려주고, 응답 코드로 바꾸는 일은 컨트롤러가 한다.

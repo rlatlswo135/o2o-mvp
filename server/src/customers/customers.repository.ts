@@ -6,6 +6,8 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { desc, eq } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import type { Transaction } from '@/shared/transaction/transaction.service.js';
+
 import { isUniqueViolation } from '@/shared/errors/postgres-error.js';
 
 @Injectable()
@@ -17,8 +19,12 @@ export class CustomersRepository {
     return this.db.select().from(customers).orderBy(desc(customers.id));
   }
 
-  async findById(id: number): Promise<Customer | undefined> {
-    const [customer] = await this.db.select().from(customers).where(eq(customers.id, id)).limit(1);
+  async findById(id: number, tx?: Transaction): Promise<Customer | undefined> {
+    const [customer] = await (tx ?? this.db)
+      .select()
+      .from(customers)
+      .where(eq(customers.id, id))
+      .limit(1);
     return customer;
   }
 

@@ -7,5 +7,6 @@ import { TreatmentsService } from './treatments.service.js';
 @Module({
   controllers: [TreatmentsController],
   providers: [TreatmentsService, TreatmentsRepository],
+  exports: [TreatmentsRepository],
 })
 export class TreatmentsModule {}
