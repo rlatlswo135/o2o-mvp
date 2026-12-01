@@ -230,8 +230,13 @@ function subscribeNarrow(onChange: () => void) {
 
 const readNarrow = () => globalThis.matchMedia?.(narrowQuery).matches ?? false;
 
-function useNarrow() {
-  return useSyncExternalStore(subscribeNarrow, readNarrow, readNarrow);
+const subscribeNever = () => () => {};
+const readWide = () => false;
+
+// 덩어리 목록을 켠 표만 폭을 구독한다
+function useNarrow(enabled: boolean) {
+  const read = enabled ? readNarrow : readWide;
+  return useSyncExternalStore(enabled ? subscribeNarrow : subscribeNever, read, read);
 }
 
 function Content<TData extends RowData>({
@@ -245,7 +250,7 @@ function Content<TData extends RowData>({
 }: DataTableContentProps<TData>) {
   const { title, state } = useList();
   const table = useTableContext();
-  const narrow = useNarrow();
+  const narrow = useNarrow(narrowItem !== undefined);
 
   if (state.kind === "loading") return pending;
   if (state.kind === "failed") return error;

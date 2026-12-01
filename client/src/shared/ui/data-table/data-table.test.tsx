@@ -521,12 +521,19 @@ describe("DataTable 조합", () => {
       vi.unstubAllGlobals();
     });
 
-    const narrowScreen = (matches: boolean) =>
-      vi.stubGlobal("matchMedia", () => ({
+    const narrowScreen = (matches: boolean) => {
+      const matchMedia = vi.fn<
+        (
+          query: string,
+        ) => Pick<MediaQueryList, "matches" | "addEventListener" | "removeEventListener">
+      >(() => ({
         matches,
         addEventListener: () => {},
         removeEventListener: () => {},
       }));
+      vi.stubGlobal("matchMedia", matchMedia);
+      return matchMedia;
+    };
 
     const renderList = (narrowItem?: (row: Row) => string) =>
       renderToStaticMarkup(
@@ -538,10 +545,12 @@ describe("DataTable 조합", () => {
     it("켜지 않으면 좁은 화면에서도 지금과 같은 표를 그린다", () => {
       narrowScreen(false);
       const wide = renderList();
-      narrowScreen(true);
+      const matchMedia = narrowScreen(true);
       const narrow = renderList();
 
       expect(narrow).toBe(wide);
+      // 켜지 않은 표는 폭을 읽거나 구독하지 않는다
+      expect(matchMedia).not.toHaveBeenCalled();
       expect(narrow).toContain("<table");
       expect(narrow).not.toContain("<ul");
     });
