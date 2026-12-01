@@ -1,0 +1,118 @@
+import { kst } from "@o2o/shared/date";
+import * as stylex from "@stylexjs/stylex";
+
+import { formatPhone } from "@/shared/format/phone.ts";
+import { Badge } from "@/shared/ui";
+
+import type { ReservationActionsProps } from "./reservation-actions.tsx";
+
+import { colors, controls } from "../../shared/ui/theme.stylex.ts";
+import { ReservationActions } from "./reservation-actions.tsx";
+import { formatDay, formatMoment, formatTreatmentTotal } from "./reservations.util.ts";
+
+export type ReservationItemProps = ReservationActionsProps;
+
+// 좁은 화면에서 표 행 대신 쓰는 예약 한 건. 표의 칸과 같은 내용을 옆으로 밀지 않아도 보이게 쌓는다.
+// 열 머리가 없어 첫 줄(시간)이 덩어리의 제목 노릇을 한다
+export function ReservationItem({ reservation, ...actions }: ReservationItemProps) {
+  const { customer, treatments, startAt, endAt, cancelledAt, cancelReason } = reservation;
+  const cancelled = cancelledAt !== null;
+  const start = kst(startAt);
+
+  return (
+    <div {...stylex.props(styles.root)}>
+      <span {...stylex.props(styles.time, cancelled && styles.muted)}>
+        {start.time()} – {kst(endAt).time()}
+      </span>
+      <span {...stylex.props(styles.status)}>
+        <Badge tone={cancelled ? "danger" : "info"}>{cancelled ? "취소" : "예약"}</Badge>
+      </span>
+      <div {...stylex.props(styles.details, cancelled && styles.muted)}>
+        {!start.isSameDay(kst(endAt)) && (
+          <span {...stylex.props(styles.sub)}>
+            종료 {formatDay(endAt, start.year)} {kst(endAt).time()}
+          </span>
+        )}
+        <span {...stylex.props(styles.name)}>
+          {customer.name}
+          <span {...stylex.props(styles.sub)}>
+            {" · "}
+            {formatPhone(customer.phone).slice(-4)}
+          </span>
+        </span>
+        <span {...stylex.props(styles.treatments)}>
+          {treatments.map((treatment) => treatment.name).join(" · ")}{" "}
+          <span {...stylex.props(styles.sub, styles.nowrap)}>
+            {formatTreatmentTotal(treatments.map((treatment) => treatment.duration))}
+          </span>
+        </span>
+        {cancelled && (
+          <>
+            <span {...stylex.props(styles.sub)}>{formatMoment(cancelledAt, start.year)} 취소</span>
+            {cancelReason && <span {...stylex.props(styles.sub)}>사유: {cancelReason}</span>}
+          </>
+        )}
+      </div>
+      {/* 취소된 예약은 바꿀 수 없어 버튼을 두지 않는다 */}
+      {!cancelled && (
+        <div {...stylex.props(styles.actions)}>
+          <ReservationActions reservation={reservation} {...actions} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+const styles = stylex.create({
+  // 첫 줄은 시간과 딱지, 둘째 줄부터 왼쪽 내용과 오른쪽 아래 버튼
+  root: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr) auto",
+    alignItems: "center",
+    gap: "4px 12px",
+  },
+  time: {
+    fontSize: "13px",
+    fontWeight: 650,
+    lineHeight: "20px",
+    fontVariantNumeric: "tabular-nums",
+    whiteSpace: "nowrap",
+  },
+  status: {
+    display: "flex",
+    justifyContent: "flex-end",
+  },
+  details: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "2px",
+    minWidth: 0,
+    fontSize: "13px",
+    lineHeight: "20px",
+  },
+  name: {
+    fontWeight: 500,
+    overflowWrap: "anywhere",
+  },
+  treatments: {
+    overflowWrap: "anywhere",
+  },
+  sub: {
+    color: colors.textMuted,
+    fontSize: controls.hintFontSize,
+    fontWeight: 400,
+    lineHeight: "18px",
+    fontVariantNumeric: "tabular-nums",
+  },
+  nowrap: {
+    whiteSpace: "nowrap",
+  },
+  actions: {
+    display: "flex",
+    alignSelf: "end",
+    gap: "8px",
+  },
+  muted: {
+    color: colors.textMuted,
+  },
+});

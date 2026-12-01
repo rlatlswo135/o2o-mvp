@@ -3,7 +3,7 @@ import type { PaginationState } from "@tanstack/react-table";
 import * as stylex from "@stylexjs/stylex";
 import { functionalUpdate } from "@tanstack/react-table";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { ManualPagination } from "./data-table.engine.ts";
 import type { DataTableQuery } from "./data-table.state.ts";
@@ -514,5 +514,53 @@ describe("DataTable 조합", () => {
     );
     expect(withDefaults({ status: "error", data: undefined })).toContain("다시 시도");
     expect(withDefaults({ data: [] })).toContain("아직 등록된 항목이 없어요");
+  });
+
+  describe("좁은 화면 덩어리 목록", () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const narrowScreen = (matches: boolean) =>
+      vi.stubGlobal("matchMedia", () => ({
+        matches,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+
+    const renderList = (narrowItem?: (row: Row) => string) =>
+      renderToStaticMarkup(
+        <DataTable.Root title="고객 목록" query={query({})} columns={columns} getRowId={getRowId}>
+          <DataTable.Content narrowItem={narrowItem} />
+        </DataTable.Root>,
+      );
+
+    it("켜지 않으면 좁은 화면에서도 지금과 같은 표를 그린다", () => {
+      narrowScreen(false);
+      const wide = renderList();
+      narrowScreen(true);
+      const narrow = renderList();
+
+      expect(narrow).toBe(wide);
+      expect(narrow).toContain("<table");
+      expect(narrow).not.toContain("<ul");
+    });
+
+    it("켜면 좁은 화면에서만 표 대신 현재 페이지 행을 덩어리로 모두 그린다", () => {
+      narrowScreen(true);
+      const narrow = renderList((row) => `${row.name} 덩어리`);
+
+      expect(narrow).not.toContain("<table");
+      expect(narrow).toMatch(/<ul aria-label="고객 목록"/);
+      expect(narrow.match(/<li/g)).toHaveLength(10);
+      expect(narrow).toContain("고객1 덩어리");
+      expect(narrow).toContain("고객10 덩어리");
+      expect(narrow).not.toContain("고객11 덩어리");
+
+      narrowScreen(false);
+      const wide = renderList((row) => `${row.name} 덩어리`);
+      expect(wide).toContain("<table");
+      expect(wide).not.toContain("덩어리");
+    });
   });
 });

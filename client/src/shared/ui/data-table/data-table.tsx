@@ -2,7 +2,7 @@ import type { ColumnDefTemplate, RowData } from "@tanstack/react-table";
 import type { ComponentPropsWithRef, ReactNode, RefObject } from "react";
 
 import * as stylex from "@stylexjs/stylex";
-import { createContext, use, useId, useRef } from "react";
+import { createContext, use, useId, useRef, useSyncExternalStore } from "react";
 
 import type { DataTableEngineOptions } from "./data-table.engine.ts";
 import type { DataTableQuery, ListState } from "./data-table.state.ts";
@@ -207,7 +207,7 @@ function PageSizeSelect({ size }: { size: "button" | "small" }) {
   );
 }
 
-export type DataTableContentProps = {
+export type DataTableContentProps<TData extends RowData = RowData> = {
   /** 첫 응답 전. 로딩 문구를 빼지 않는다. */
   pending?: ReactNode;
   /** 받은 목록 없이 실패. */
@@ -215,18 +215,37 @@ export type DataTableContentProps = {
   /** 다시 불러오기 실패. 이전 목록 위에 띠로 둔다. */
   refreshError?: ReactNode;
   empty?: ReactNode;
+  /** 있으면 720px 미만에서 표 대신 행 하나를 덩어리 하나로 쌓는다. 덩어리 안 배치는 소비자가 정한다. */
+  narrowItem?: ((row: TData) => ReactNode) | undefined;
 };
 
-function Content({
+// breakpoints.narrow와 같은 폭. 표와 덩어리 중 하나만 그려 보조기기가 같은 행을 두 번 읽지 않게 한다
+const narrowQuery = "(max-width: 719px)";
+
+function subscribeNarrow(onChange: () => void) {
+  const media = globalThis.matchMedia?.(narrowQuery);
+  media?.addEventListener("change", onChange);
+  return () => media?.removeEventListener("change", onChange);
+}
+
+const readNarrow = () => globalThis.matchMedia?.(narrowQuery).matches ?? false;
+
+function useNarrow() {
+  return useSyncExternalStore(subscribeNarrow, readNarrow, readNarrow);
+}
+
+function Content<TData extends RowData>({
   pending = <Skeleton label="목록을 불러오는 중이에요." rows={4} />,
   error = <RetryError message="목록을 불러오지 못했어요. 항목이 없다는 뜻은 아니에요." />,
   refreshError = (
     <RetryError message="최신 목록을 불러오지 못했어요. 이전에 불러온 목록을 보여드려요." />
   ),
   empty = <EmptyState title="아직 등록된 항목이 없어요" description="첫 항목을 추가해보세요." />,
-}: DataTableContentProps) {
+  narrowItem,
+}: DataTableContentProps<TData>) {
   const { title, state } = useList();
   const table = useTableContext();
+  const narrow = useNarrow();
 
   if (state.kind === "loading") return pending;
   if (state.kind === "failed") return error;
@@ -237,6 +256,14 @@ function Content({
       {state.refreshFailed && refreshError}
       {table.getRowCount() === 0 ? (
         empty
+      ) : narrowItem && narrow ? (
+        <ul aria-label={title} {...stylex.props(styles.items)}>
+          {table.getRowModel().rows.map((row) => (
+            <li key={row.id} {...stylex.props(styles.item)}>
+              {narrowItem(row.original as TData)}
+            </li>
+          ))}
+        </ul>
       ) : (
         <Table caption={title} hideCaption>
           <TableHead>
@@ -500,6 +527,19 @@ const styles = stylex.create({
   body: {
     display: "flex",
     flexDirection: "column",
+  },
+  items: {
+    margin: 0,
+    padding: 0,
+    listStyle: "none",
+  },
+  // 카드가 아니라 아래 경계선으로만 나눈다
+  item: {
+    paddingBlock: "12px",
+    paddingInline: "16px",
+    borderBottomWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomColor: colors.border,
   },
   footer: {
     display: "flex",

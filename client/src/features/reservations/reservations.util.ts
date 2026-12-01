@@ -55,6 +55,12 @@ export function formatMonthDay(date: string) {
 
 export const formatMinutes = (minutes: number) => `${minutes.toLocaleString("ko-KR")}분`;
 
+/** 30분, 시술 2개 · 총 150분 */
+export function formatTreatmentTotal(durations: ReadonlyArray<number>) {
+  const total = formatMinutes(durations.reduce((sum, minutes) => sum + minutes, 0));
+  return durations.length === 1 ? total : `시술 ${durations.length}개 · 총 ${total}`;
+}
+
 /** 총 45분, 총 90분 (1시간 30분), 총 1,500분 (25시간) */
 export function formatTotal(minutes: number) {
   const total = `총 ${formatMinutes(minutes)}`;

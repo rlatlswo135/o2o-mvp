@@ -6,11 +6,18 @@ import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 
 import { formatPhone } from "@/shared/format/phone.ts";
-import { Badge, Button, createAppColumnHelper, DataTable, EmptyState, Skeleton } from "@/shared/ui";
+import { Badge, createAppColumnHelper, DataTable, EmptyState, Skeleton } from "@/shared/ui";
 
 import { colors, controls } from "../../shared/ui/theme.stylex.ts";
+import { ReservationActions } from "./reservation-actions.tsx";
+import { ReservationItem } from "./reservation-item.tsx";
 import { reservationQueries } from "./reservations.api.ts";
-import { formatDay, formatMinutes, formatMoment, formatMonthDay } from "./reservations.util.ts";
+import {
+  formatDay,
+  formatMoment,
+  formatMonthDay,
+  formatTreatmentTotal,
+} from "./reservations.util.ts";
 
 export type ReservationListProps = {
   date: string;
@@ -60,29 +67,15 @@ export function ReservationList({
             </span>
           );
         }
-        const label = `${reservation.customer.name} ${kst(reservation.startAt).time()}`;
         return (
           <span {...stylex.props(styles.manage)}>
-            <Button
-              variant="secondary"
-              size="small"
-              aria-label={`${label} 예약 수정`}
-              aria-haspopup="dialog"
-              aria-expanded={reservation.id === editingId}
-              onClick={(event) => onEdit(reservation, event.currentTarget)}
-            >
-              수정
-            </Button>
-            <Button
-              variant="secondary"
-              size="small"
-              aria-label={`${label} 예약 취소`}
-              aria-haspopup="dialog"
-              aria-expanded={reservation.id === cancellingId}
-              onClick={(event) => onCancel(reservation, event.currentTarget)}
-            >
-              예약 취소
-            </Button>
+            <ReservationActions
+              reservation={reservation}
+              editing={reservation.id === editingId}
+              cancelling={reservation.id === cancellingId}
+              onEdit={onEdit}
+              onCancel={onCancel}
+            />
           </span>
         );
       },
@@ -128,6 +121,15 @@ export function ReservationList({
             }
           />
         }
+        narrowItem={(reservation: Reservation) => (
+          <ReservationItem
+            reservation={reservation}
+            editing={reservation.id === editingId}
+            cancelling={reservation.id === cancellingId}
+            onEdit={onEdit}
+            onCancel={onCancel}
+          />
+        )}
       />
       <DataTable.Footer>
         <DataTable.Pagination />
@@ -250,7 +252,6 @@ const baseColumns = columnHelper.columns([
     header: "시술",
     cell: ({ row: { original: reservation } }) => {
       const { treatments } = reservation;
-      const total = treatments.reduce((sum, treatment) => sum + treatment.duration, 0);
       // 여러 개여도 '외 N개'로 줄이지 않고 이름을 모두 보인다
       return (
         <span {...stylex.props(styles.stack, cancelledText(reservation))}>
@@ -266,9 +267,7 @@ const baseColumns = columnHelper.columns([
             </ul>
           )}
           <span {...stylex.props(styles.sub)}>
-            {treatments.length === 1
-              ? formatMinutes(total)
-              : `시술 ${treatments.length}개 · 총 ${formatMinutes(total)}`}
+            {formatTreatmentTotal(treatments.map((treatment) => treatment.duration))}
           </span>
         </span>
       );
