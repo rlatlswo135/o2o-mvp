@@ -63,21 +63,19 @@ const styles = stylex.create({
   // min-width는 anywhere가 세 글자 이름까지 끊지 않게 막는다
   name: {
     minWidth: "3em",
-    fontWeight: 600,
+    fontWeight: 500,
     whiteSpace: "normal",
     wordBreak: "keep-all",
     overflowWrap: "anywhere",
   },
   quantity: {
     fontVariantNumeric: "tabular-nums",
-    fontWeight: 600,
     whiteSpace: "nowrap",
   },
   unit: {
     marginLeft: "2px",
     color: colors.textMuted,
     fontSize: controls.hintFontSize,
-    fontWeight: 400,
   },
 });
 
@@ -90,12 +88,13 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("duration", {
     header: "소요시간",
-    meta: { align: "end" },
+    meta: { align: "end", width: "120px" },
     cell: ({ getValue }) => <Quantity value={formatAmount(getValue())} unit="분" />,
   }),
   columnHelper.accessor("price", {
     header: "가격",
-    meta: { align: "end" },
+    // 가장 긴 예상 값 12,500,000원이 들어가는 폭
+    meta: { align: "end", width: "160px" },
     cell: ({ getValue }) => <Quantity value={formatAmount(getValue())} unit="원" />,
   }),
 ]);
