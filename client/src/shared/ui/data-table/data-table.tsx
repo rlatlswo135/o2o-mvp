@@ -128,15 +128,54 @@ export type DataTableCountProps = {
   children: (count: number) => ReactNode;
 };
 
-function Count({ children }: DataTableCountProps) {
+// 첫 로딩·첫 실패에는 받은 목록이 없어 건수를 숨긴다
+function useLoadedCount() {
   const { state } = useList();
   const table = useTableContext();
-  // 첫 로딩·첫 실패에는 받은 목록이 없어 건수를 숨긴다
-  if (state.kind !== "loaded") return null;
-  return <p {...stylex.props(styles.count)}>{children(table.getRowCount())}</p>;
+  return state.kind === "loaded" ? table.getRowCount() : null;
+}
+
+function Count({ children }: DataTableCountProps) {
+  const count = useLoadedCount();
+  if (count === null) return null;
+  return <p {...stylex.props(styles.count)}>{children(count)}</p>;
+}
+
+export type DataTablePageHeaderProps = {
+  /** 화면 제목(h1). Root의 titleHeading을 false로 두어 제목 순서가 뒤집히지 않게 한다. */
+  title: string;
+  /** 페이지로 나누기 전 전체 건수를 보일 문구로 바꾼다. 단위·문구는 소비자가 정한다. */
+  count: (count: number) => ReactNode;
+  description: string;
+  /** 페이지 크기 선택 뒤, 오른쪽 끝. 등록 버튼 등. */
+  actions?: ReactNode;
+};
+
+/** 화면 머리말이 곧 목록 머리인 목록 화면의 머리말. 제목 → 건수 → 설명 → 페이지 크기 → 동작 순서로 그린다. */
+function PageHeader({ title, count, description, actions }: DataTablePageHeaderProps) {
+  const loadedCount = useLoadedCount();
+
+  return (
+    <div {...stylex.props(styles.header, styles.pageHeader)}>
+      <h1 {...stylex.props(styles.pageTitle)}>{title}</h1>
+      {loadedCount !== null && (
+        <p {...stylex.props(styles.count, styles.headerCount)}>{count(loadedCount)}</p>
+      )}
+      <p {...stylex.props(styles.pageDescription)}>{description}</p>
+      <div {...stylex.props(styles.actions)}>
+        <PageSizeSelect size="button" />
+        {actions}
+      </div>
+    </div>
+  );
 }
 
 function PageSize() {
+  return <PageSizeSelect size="small" />;
+}
+
+// 머리말에서는 등록 버튼과, 목록 머리에서는 작은 버튼과 높이를 맞춘다
+function PageSizeSelect({ size }: { size: "button" | "small" }) {
   const selectId = useId();
   const table = useTableContext();
   const hasRows = useHasRows();
@@ -150,7 +189,7 @@ function PageSize() {
       <div {...stylex.props(styles.pageSizeSelect)}>
         <Select
           id={selectId}
-          size="small"
+          size={size}
           value={table.atoms.pagination.get().pageSize}
           // setPageSize는 보던 행을 따라가므로 크기를 바꾸면 첫 페이지로 직접 옮긴다
           onChange={(event) =>
@@ -344,6 +383,7 @@ function PageButton({ label, symbol, disabled, onClick, ...props }: PageButtonPr
 
 export const DataTable = {
   Root,
+  PageHeader,
   Header,
   Count,
   PageSize,
@@ -391,6 +431,55 @@ const styles = stylex.create({
     lineHeight: "20px",
     fontVariantNumeric: "tabular-nums",
     whiteSpace: "nowrap",
+  },
+  // 화면 머리말. 제목·건수·설명은 글자 크기가 달라 가운데 대신 기준선을 맞춘다
+  pageHeader: {
+    paddingBlock: {
+      default: "16px",
+      [breakpoints.compact]: "12px",
+    },
+  },
+  pageTitle: {
+    alignSelf: "baseline",
+    marginBlock: {
+      default: "4px",
+      [breakpoints.compact]: 0,
+    },
+    marginInline: 0,
+    fontSize: "20px",
+    fontWeight: 650,
+    lineHeight: "24px",
+    whiteSpace: "nowrap",
+  },
+  // 설명보다 진하게 보여 둘을 구분한다
+  headerCount: {
+    alignSelf: "baseline",
+    color: colors.text,
+    fontWeight: 500,
+  },
+  // 넓은 화면에서는 남는 폭에서 말줄임, 1024px 미만에서는 둘째 줄로 내려 줄바꿈한다
+  pageDescription: {
+    alignSelf: "baseline",
+    flexGrow: 1,
+    flexBasis: {
+      default: 0,
+      [breakpoints.compact]: "100%",
+    },
+    order: {
+      default: 0,
+      [breakpoints.compact]: 1,
+    },
+    minWidth: 0,
+    margin: 0,
+    overflow: "hidden",
+    color: colors.textMuted,
+    fontSize: "13px",
+    lineHeight: "20px",
+    textOverflow: "ellipsis",
+    whiteSpace: {
+      default: "nowrap",
+      [breakpoints.compact]: "normal",
+    },
   },
   pageSize: {
     display: "flex",

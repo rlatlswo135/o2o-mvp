@@ -7,8 +7,6 @@ import { useQuery } from "@tanstack/react-query";
 import { formatPhone } from "@/shared/format/phone.ts";
 import { Button, createAppColumnHelper, DataTable, EmptyState, Skeleton } from "@/shared/ui";
 
-import { breakpoints } from "../../shared/ui/breakpoints.stylex.ts";
-import { colors } from "../../shared/ui/theme.stylex.ts";
 import { customerQueries } from "./customers.api.ts";
 
 export type CustomerListProps = {
@@ -49,20 +47,13 @@ export function CustomerList({ actions, onEdit, editingId }: CustomerListProps) 
       columns={columns}
       getRowId={(customer) => String(customer.id)}
     >
-      {/* 화면 머리말이 곧 목록 머리다 */}
-      <DataTable.Header
-        actions={
-          <>
-            <DataTable.PageSize />
-            {actions}
-          </>
-        }
-      >
-        <h1 {...stylex.props(styles.title)}>고객</h1>
-        {/* 지금 API는 전체 목록을 주므로 받은 행 수가 전체 고객 수다 */}
-        <DataTable.Count>{(count) => `전체 ${count.toLocaleString("ko-KR")}명`}</DataTable.Count>
-        <p {...stylex.props(styles.description)}>단골 고객의 연락처를 한곳에서 관리해요.</p>
-      </DataTable.Header>
+      <DataTable.PageHeader
+        title="고객"
+        // 지금 API는 전체 목록을 주므로 받은 행 수가 전체 고객 수다
+        count={(count) => `전체 ${count.toLocaleString("ko-KR")}명`}
+        description="단골 고객의 연락처를 한곳에서 관리해요."
+        actions={actions}
+      />
       <DataTable.Content
         pending={<Skeleton label="고객 목록을 불러오는 중이에요." rows={4} />}
         error={
@@ -83,36 +74,6 @@ export function CustomerList({ actions, onEdit, editingId }: CustomerListProps) 
 }
 
 const styles = stylex.create({
-  title: {
-    margin: 0,
-    fontSize: "16px",
-    fontWeight: 650,
-    lineHeight: "24px",
-    whiteSpace: "nowrap",
-  },
-  // 넓은 화면에서는 남는 폭에서 말줄임, 1024px 미만에서는 둘째 줄로 내려 줄바꿈한다
-  description: {
-    flexGrow: 1,
-    flexBasis: {
-      default: 0,
-      [breakpoints.compact]: "100%",
-    },
-    order: {
-      default: 0,
-      [breakpoints.compact]: 1,
-    },
-    minWidth: 0,
-    margin: 0,
-    overflow: "hidden",
-    color: colors.textMuted,
-    fontSize: "13px",
-    lineHeight: "20px",
-    textOverflow: "ellipsis",
-    whiteSpace: {
-      default: "nowrap",
-      [breakpoints.compact]: "normal",
-    },
-  },
   // 표 칸의 nowrap을 풀고, 공백 없는 긴 이름도 줄바꿈해 수정 버튼을 밀어내지 않게 한다.
   // min-width는 anywhere가 세 글자 이름까지 끊지 않게 막는다
   name: {

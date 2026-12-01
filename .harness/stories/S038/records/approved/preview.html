@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S038 설계 — 목록 머리말과 시술 화면</title>
+<style>
+/*
+ * 디자인 뼈대 — preview.html의 <style> 맨 위에 그대로 붙여 넣어 쓴다.
+ * 이 파일은 프로젝트 소유다. 제품 방향: "촘촘한 목록"(.harness/design/DESIGN.md).
+ *
+ * 규칙
+ * - 색과 글꼴은 아래 역할 변수로만 쓴다. 화면 CSS에 색 값(#hex, rgb)이나 글꼴 이름을 직접 쓰지 않는다.
+ * - 간격·글자 크기·모서리·컨트롤 높이는 아래 단계에서만 고른다. 단계 밖의 값을 만들지 않는다.
+ * - 색은 두 축이다. 바탕 축([data-base])은 바탕·패널·경계·글자·오버레이·그림자를, 포인트 축([data-accent])은 포인트 색 계열만 바꾼다.
+ *   오류·경고·성공은 어느 축에도 속하지 않는다. 간격·크기·모서리는 축과 무관하다.
+ * - 제품 코드의 대응 이름은 client/src/shared/ui/theme.stylex.ts에 있다(대응 표는 DESIGN.md).
+ */
+
+:root {
+  /* 간격: 4의 배수 단계 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* 글자 크기 / 줄 높이: 업무 화면은 xs·sm·md 세 단계만 쓴다 */
+  --text-xs: 12px;   /* 표 머리·보조 설명·안내 */
+  --text-sm: 13px;   /* 본문·표·버튼 */
+  --text-md: 16px;   /* 대화상자 제목·입력 글자(iOS 확대 방지) */
+  --text-lg: 20px;   /* 페이지 제목(h1)만 */
+  --text-xl: 24px;
+  --text-2xl: 32px;  /* 로그인 같은 단독 화면의 큰 제목 */
+  --leading-tight: 1.25;
+  --leading-normal: 1.55;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-bold: 650;
+
+  /* 모서리·경계·그림자 */
+  --radius-sm: 4px;  /* 버튼·입력·배지·메뉴 항목 */
+  --radius-md: 4px;
+  --radius-lg: 8px;  /* 대화상자·토스트·카드 */
+  --border-width: 1px;
+  --shadow-1: none;
+  --shadow-2: 0 8px 24px color-mix(in srgb, var(--color-text) 14%, transparent);  /* 대화상자·토스트만 */
+
+  /* 컨트롤 높이: 1024px 미만(터치)에서는 아래 @media가 키운다 */
+  --control-h: 32px;     /* 버튼 */
+  --control-h-sm: 28px;  /* 표 안 버튼·페이지 크기·페이지 이동 */
+  --input-h: 40px;       /* 입력 */
+  --row-h: 40px;         /* 표 행 */
+  --nav-h: 32px;         /* 메뉴 항목 */
+
+  /* 글꼴 */
+  --font-body: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font-heading: var(--font-body);
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* 바탕 축 — 기본 paper */
+  --color-bg: #f6f6f7;             /* 페이지 바탕·옆 메뉴·표 머리 */
+  --color-surface: #ffffff;        /* 본문 영역·패널·입력 바탕 */
+  --color-surface-2: #eeeef0;      /* 눌린 영역·hover·안내 상자·배지 */
+  --color-border: #dedee2;         /* 구분선·버튼 경계 */
+  --color-border-strong: #8b8b94;  /* 입력 경계(바탕과 3:1 이상) */
+  --color-text: #18181b;
+  --color-text-2: #5a5a63;         /* 보조 글자 */
+  --color-text-3: #8b8b94;         /* 자리 표시·비활성 */
+  --color-overlay: color-mix(in srgb, var(--color-text) 42%, transparent);
+
+  /* 포인트 축 — 기본 indigo */
+  --color-accent: #4b47d6;         /* 주 버튼 채움·활성 메뉴 띠·브랜드 마크·포인트 색 글자 */
+  --color-accent-hover: #413db8;
+  --color-accent-text: #ffffff;    /* 포인트 색 위의 글자 */
+  --color-accent-soft: #e9e8fb;    /* 활성 메뉴 바탕 */
+  --color-focus: var(--color-accent);
+
+  /* 고정 — 축과 무관 */
+  --color-success: #1f6f43;
+  --color-success-soft: #e7f2ea;
+  --color-warning: #8a5200;
+  --color-warning-soft: #fcf1dc;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fdf0ee;
+  --color-danger-border: #f0c3bd;
+}
+
+@media (max-width: 1023px) {
+  :root { --control-h: 40px; --control-h-sm: 36px; --input-h: 44px; --row-h: 48px; --nav-h: 44px; }
+}
+
+/* 바탕 선택지 3개 */
+[data-base="paper"] { --color-bg: #f6f6f7; --color-surface: #ffffff; --color-surface-2: #eeeef0; --color-border: #dedee2; --color-border-strong: #8b8b94; --color-text: #18181b; --color-text-2: #5a5a63; --color-text-3: #8b8b94; }
+[data-base="cream"] { --color-bg: #f7f3ec; --color-surface: #fffdf8; --color-surface-2: #efe8dd; --color-border: #e2d8c9; --color-border-strong: #9a8c7a; --color-text: #231c15; --color-text-2: #655848; --color-text-3: #9a8c7a; }
+[data-base="mist"]  { --color-bg: #eff3f5; --color-surface: #fbfcfd; --color-surface-2: #e3eaee; --color-border: #d2dce2; --color-border-strong: #7f8d99; --color-text: #14202a; --color-text-2: #4d5c69; --color-text-3: #7f8d99; }
+
+/* 포인트 선택지 6개 */
+[data-accent="indigo"]     { --color-accent: #4b47d6; --color-accent-hover: #413db8; --color-accent-text: #ffffff; --color-accent-soft: #e9e8fb; }
+[data-accent="teal"]       { --color-accent: #0b6e69; --color-accent-hover: #095f5a; --color-accent-text: #ffffff; --color-accent-soft: #dcf0ee; }
+[data-accent="terracotta"] { --color-accent: #ad3f1b; --color-accent-hover: #953617; --color-accent-text: #ffffff; --color-accent-soft: #f9e4db; }
+[data-accent="plum"]       { --color-accent: #8c2f6b; --color-accent-hover: #78285c; --color-accent-text: #ffffff; --color-accent-soft: #f5e1ee; }
+[data-accent="forest"]     { --color-accent: #2e6a3c; --color-accent-hover: #285b34; --color-accent-text: #ffffff; --color-accent-soft: #e0efe3; }
+[data-accent="graphite"]   { --color-accent: #2b2e34; --color-accent-hover: #25282d; --color-accent-text: #ffffff; --color-accent-soft: #e6e7ea; }
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: var(--weight-normal) var(--text-sm) / var(--leading-normal) var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { margin: 0; font-family: var(--font-heading); font-size: var(--text-md); line-height: var(--leading-tight); font-weight: var(--weight-bold); }
+p { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+/*
+ * 시안 확인용 축 전환 — preview.html에 그대로 둔다(제품 화면의 일부가 아니다).
+ * 어두움·넓은 글꼴 테마 대신 포인트×바탕 조합으로 확인한다. 최소한 기본(indigo+paper)과
+ * 대비가 가장 낮은 조합(terracotta+mist)에서 읽히는지 본다.
+ *   <div class="preview-themes">
+ *     <button onclick="document.documentElement.dataset.accent='terracotta'">테라코타</button>
+ *     <button onclick="document.documentElement.dataset.base='mist'">미스트</button>
+ *     <button onclick="delete document.documentElement.dataset.accent; delete document.documentElement.dataset.base">기본</button>
+ *   </div>
+ */
+.preview-themes { position: fixed; right: var(--space-3); bottom: var(--space-3); display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); font-size: var(--text-xs); z-index: 9999; }
+.preview-themes button { padding: var(--space-1) var(--space-2); background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer; color: var(--color-text-2); }
+.preview-themes button:hover { background: var(--color-surface-2); color: var(--color-text); }
+
+/* ───── 공통 틀 (client/src/routes/_app.tsx) ───── */
+.shell { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: 100dvh; }
+.side { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--space-5); height: 100dvh; padding: var(--space-4) var(--space-3); border-right: var(--border-width) solid var(--color-border); }
+.brand { display: inline-flex; align-items: center; gap: var(--space-2); padding-inline: var(--space-2); font-weight: var(--weight-bold); letter-spacing: 0.06em; }
+.brand i { width: 20px; height: 20px; border-radius: var(--radius-sm); background: var(--color-accent); }
+.nav { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.nav a { display: flex; flex-shrink: 0; align-items: center; height: var(--nav-h); padding-inline: var(--space-2); border-radius: var(--radius-sm); color: var(--color-text-2); font-weight: var(--weight-medium); text-decoration: none; white-space: nowrap; }
+.nav a:hover { background: var(--color-surface-2); color: var(--color-text); }
+.nav a[aria-current] { background: var(--color-accent-soft); box-shadow: inset 2px 0 0 var(--color-accent); color: var(--color-text); font-weight: var(--weight-bold); }
+.chip { display: inline-flex; align-items: center; gap: var(--space-2); margin-top: auto; padding-inline: var(--space-2); color: var(--color-text-2); font-size: var(--text-xs); white-space: nowrap; }
+.chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-warning); }
+.main { display: flex; flex-direction: column; min-width: 0; background: var(--color-surface); }
+
+/* ───── 공용 컨트롤 ───── */
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--control-h); padding-inline: var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: 1.2; white-space: nowrap; cursor: pointer; }
+.btn:hover { background: var(--color-surface-2); }
+.btn.primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-accent-text); font-weight: var(--weight-bold); }
+.btn.primary:hover { border-color: var(--color-accent-hover); background: var(--color-accent-hover); }
+.btn.small { min-height: var(--control-h-sm); padding-inline: var(--space-3); }
+.psize { position: relative; width: 96px; }
+.psize select { appearance: none; width: 100%; padding: 0 var(--space-6) 0 var(--space-2); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); font-size: var(--text-sm); cursor: pointer; }
+.psize::after { content: ""; position: absolute; top: 50%; right: var(--space-3); width: 8px; height: 8px; border-right: 2px solid var(--color-text); border-bottom: 2px solid var(--color-text); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
+
+/* ───── 머리말: A 큰 제목 한 줄 ─────
+   한 줄 64px. 제목 20px/650 → 건수(본문색 500) → 설명(보조색) → 오른쪽 끝에 페이지 크기 + 등록 버튼.
+   글자는 한 기준선에 맞추고, 페이지 크기 선택은 등록 버튼과 같은 높이다. */
+.ph { display: flex; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: var(--border-width) solid var(--color-border); }
+.ph h1 { align-self: baseline; margin-block: var(--space-1); font-size: var(--text-lg); line-height: 24px; white-space: nowrap; }
+.ph .count { align-self: baseline; color: var(--color-text); font-weight: var(--weight-medium); line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ph .desc { flex: 1 1 0; align-self: baseline; min-width: 0; overflow: hidden; color: var(--color-text-2); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.ph .acts { display: flex; flex-shrink: 0; align-items: center; gap: var(--space-3); margin-inline-start: auto; }
+.ph .psize select { min-height: var(--control-h); }
+
+/* ───── 표와 페이지 이동 (shared/ui/table, data-table) ───── */
+.scroller { max-width: 100%; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+th, td { padding-inline: var(--space-5); border-bottom: var(--border-width) solid var(--color-border); text-align: start; vertical-align: middle; white-space: nowrap; }
+th { height: 32px; background: var(--color-bg); color: var(--color-text-2); font-size: var(--text-xs); font-weight: var(--weight-medium); }
+td { height: var(--row-h); padding-block: var(--space-1); font-variant-numeric: tabular-nums; }
+tbody tr:hover { background: var(--color-bg); }
+.name { display: inline-block; min-width: 3em; font-weight: var(--weight-medium); white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+th.end, td.end { text-align: end; }
+.unit { margin-left: 2px; color: var(--color-text-2); font-size: var(--text-xs); }
+.w-phone { width: 200px; } .w-act { width: 96px; } .w-dur { width: 120px; } .w-price { width: 160px; }
+.foot { display: flex; justify-content: flex-end; padding: var(--space-2) var(--space-5); }
+.pager { display: flex; align-items: center; gap: var(--space-1); }
+.pager button { display: inline-flex; align-items: center; justify-content: center; width: var(--control-h-sm); height: var(--control-h-sm); padding: 0; border: 0; border-radius: var(--radius-sm); background: none; cursor: pointer; }
+.pager button:hover { background: var(--color-surface-2); }
+.pager button[aria-disabled] { color: var(--color-text-3); cursor: not-allowed; }
+.pager p { min-width: 48px; color: var(--color-text-2); text-align: center; font-variant-numeric: tabular-nums; }
+.pager b { color: var(--color-text); font-weight: var(--weight-bold); }
+
+/* ───── 로딩·빈·오류: 표 자리에 왼쪽 정렬 ───── */
+.skel { display: flex; align-items: center; gap: var(--space-5); height: var(--row-h); padding-inline: var(--space-5); border-bottom: var(--border-width) solid var(--color-border); }
+.skel i { height: 12px; border-radius: var(--radius-sm); background: var(--color-surface-2); }
+.skel .s1 { width: 72px; } .skel .s2 { width: 96px; } .skel .s3 { width: 56px; } .skel .tail { width: 112px; }
+.state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-6) var(--space-5); }
+.state .tag { color: var(--color-danger); font-size: var(--text-xs); font-weight: var(--weight-bold); line-height: 18px; }
+.state .ttl { font-weight: var(--weight-bold); line-height: 20px; }
+.state .msg { line-height: 20px; }
+.state .sub { color: var(--color-text-2); line-height: 20px; }
+.state .btn { margin-top: var(--space-3); }
+
+/* ───── 등록 폼: 가운데 대화상자, 720px 미만은 아래 시트 (forms/customer-form.tsx와 같은 틀) ───── */
+.overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--color-overlay); }
+.dialog { display: flex; flex-direction: column; width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: hidden; border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-2); }
+.f-head { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-2) var(--space-5); }
+.f-head h2 { min-width: 0; line-height: 24px; }
+.f-close { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: var(--control-h); height: var(--control-h); padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--color-text-2); cursor: pointer; }
+.f-close:hover { background: var(--color-surface-2); color: var(--color-text); }
+.f-body { display: flex; flex-direction: column; flex-grow: 1; gap: var(--space-4); min-height: 0; padding: var(--space-3) var(--space-5) var(--space-5); overflow-y: auto; }
+.field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.field label { display: inline-flex; gap: 2px; font-weight: var(--weight-medium); line-height: 20px; }
+.field label i { color: var(--color-danger); font-style: normal; }
+.field .hint { color: var(--color-text-2); font-size: var(--text-xs); line-height: 18px; }
+.field .err { color: var(--color-danger); font-size: var(--text-xs); font-weight: var(--weight-medium); line-height: 18px; }
+.inp { position: relative; }
+.inp input { width: 100%; min-height: var(--input-h); padding-inline: var(--space-3); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); font-size: var(--text-md); }
+.inp input::placeholder { color: var(--color-text-3); }
+.inp.amount input { padding-right: var(--space-7); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; text-align: right; }
+.inp.amount span { position: absolute; top: 50%; right: var(--space-3); color: var(--color-text-2); font-size: var(--text-xs); transform: translateY(-50%); pointer-events: none; }
+.inp.invalid input { border-color: var(--color-danger); box-shadow: inset 0 0 0 1px var(--color-danger); }
+.inp.focus input { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.f-foot { display: flex; flex-shrink: 0; flex-direction: column; padding: var(--space-4) var(--space-5); border-top: var(--border-width) solid var(--color-border); }
+.f-acts { display: flex; justify-content: flex-end; gap: var(--space-2); }
+/* 알림이 있을 때만 버튼 줄 위에 자리를 차지한다 */
+.notice { display: flex; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); }
+.notice .mark { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--color-warning-soft); color: var(--color-warning); font-size: var(--text-xs); font-weight: var(--weight-bold); }
+.notice .n-ttl { font-size: var(--text-md); font-weight: var(--weight-bold); overflow-wrap: anywhere; }
+.notice .n-desc { color: var(--color-text-2); font-size: var(--text-xs); overflow-wrap: anywhere; }
+
+@media (max-width: 1023px) {
+  .shell { display: flex; flex-direction: column; }
+  .side { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3); height: auto; padding: var(--space-3) var(--space-4) 0; border-right: 0; border-bottom: var(--border-width) solid var(--color-border); }
+  .brand { padding-inline: 0; }
+  .chip { grid-row: 1; grid-column: 2; margin-top: 0; padding-inline: 0; }
+  .nav { flex-direction: row; gap: 0; grid-column: 1 / -1; overflow-x: auto; }
+  .nav a { padding-inline: var(--space-4); border-radius: 0; }
+  .nav a[aria-current] { background: none; box-shadow: inset 0 -2px 0 var(--color-accent); }
+  .main { flex-grow: 1; }
+  th, td { padding-inline: var(--space-4); }
+  .w-phone, .w-act, .w-dur, .w-price { width: auto; }
+  .foot, .skel { padding-inline: var(--space-4); }
+  .state { padding: var(--space-5) var(--space-4); }
+  .psize select { font-size: var(--text-md); }
+  /* 머리말: 제목·건수 | 페이지 크기·등록 / 설명(줄바꿈) */
+  .ph { flex-wrap: wrap; padding: var(--space-3) var(--space-4); }
+  .ph h1 { margin-block: 0; }
+  .ph .desc { flex-basis: 100%; order: 1; overflow: visible; white-space: normal; }
+}
+@media (max-width: 719px) {
+  .overlay { align-items: flex-end; }
+  .dialog { width: 100%; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .f-acts .btn { flex: 1 1 0; }
+}
+
+/* ───── 설계 확인 틀 (제품 화면의 일부가 아니다) ───── */
+.pv { display: none; }
+html:not(.frame) .pv { display: block; }
+html:not(.frame) #screen { display: none; }
+html.frame .preview-themes { display: none; }
+.pv-bar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-5); border-bottom: var(--border-width) solid var(--color-border); background: var(--color-surface); }
+.pv-bar h2 { font-size: var(--text-sm); }
+.pv-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.pv-tabs button { min-height: var(--control-h); padding-inline: var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text-2); font-weight: var(--weight-medium); cursor: pointer; }
+.pv-tabs button[aria-pressed="true"] { border-color: var(--color-text); color: var(--color-text); font-weight: var(--weight-bold); }
+.pv-note { max-width: 960px; padding: var(--space-3) var(--space-5) 0; color: var(--color-text-2); }
+.pv-stage { display: grid; grid-template-columns: minmax(0, 1fr) 375px; gap: var(--space-5); align-items: start; padding: var(--space-4) var(--space-5) var(--space-8); }
+.pv-stage figure { min-width: 0; max-width: 1282px; margin: 0; }
+.pv-stage figcaption { margin-bottom: var(--space-2); color: var(--color-text-2); font-size: var(--text-xs); }
+.pv-fit { overflow: hidden; border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-lg); background: var(--color-surface); }
+.pv-fit iframe { display: block; border: 0; transform-origin: 0 0; }
+@media (max-width: 899px) { .pv-stage { grid-template-columns: minmax(0, 1fr); } .pv-stage .pv-phone { max-width: 377px; } }
+</style>
+</head>
+<body>
+
+<div class="pv">
+  <div class="pv-bar">
+    <h2>S038 설계 — 목록 머리말과 시술 화면</h2>
+    <div class="pv-tabs" id="pv-tabs" role="group" aria-label="화면·상태 선택"></div>
+  </div>
+  <p class="pv-note" id="pv-note"></p>
+  <div class="pv-stage">
+    <figure>
+      <figcaption>넓은 화면 1280px (창이 좁으면 축소해서 보여준다)</figcaption>
+      <div class="pv-fit" id="pv-wide"><iframe id="f-wide" title="1280px 화면" width="1280" height="640"></iframe></div>
+    </figure>
+    <figure class="pv-phone">
+      <figcaption>휴대폰 375px</figcaption>
+      <div class="pv-fit"><iframe id="f-phone" title="375px 화면" width="375" height="640"></iframe></div>
+    </figure>
+  </div>
+</div>
+
+<!-- 고른 안: A 큰 제목 한 줄 -->
+<div id="screen" class="shell" data-variant="title-row"></div>
+
+<div class="preview-themes">
+  <button type="button" data-theme="">기본(indigo+paper)</button>
+  <button type="button" data-theme="terracotta,mist">terracotta+mist</button>
+  <button type="button" data-theme="teal,cream">teal+cream</button>
+</div>
+
+<script>
+// 시드 직후 고객 15명 중 첫 페이지 10명
+const customers = [
+  ["김서연", "010-2384-1975"], ["박지후", "010-9120-4467"], ["이하은", "010-5533-8021"],
+  ["최민준", "010-7745-3310"], ["정수아", "010-3098-6652"], ["남궁보람", "010-4417-2093"],
+  ["Alexandra Konstantinopoulou-Fitzgerald", "010-6602-7781"], ["윤도현", "010-8826-5174"],
+  ["한예린", "010-2251-9046"], ["선우", "010-9374-1108"],
+];
+// 시드 직후 시술 4개. 서버가 최근 등록 순으로 준다
+const treatments = [["클리닉", "60", "50,000"], ["염색", "90", "70,000"], ["펌", "120", "80,000"], ["커트", "30", "20,000"]];
+// 긴 이름·큰 숫자·0원
+const longTreatments = [
+  ["뿌리 염색 + 두피 스케일링 + 단백질 클리닉 패키지(예약금 별도, 상담 후 진행)", "1,440", "12,500,000"],
+  ["무료 상담", "15", "0"],
+  ...treatments,
+];
+
+const pager = (label, pages) => `
+  <div class="foot"><nav class="pager" aria-label="${label} 페이지 이동">
+    <button type="button" aria-label="첫 페이지" aria-disabled="true">«</button>
+    <button type="button" aria-label="이전 페이지" aria-disabled="true">‹</button>
+    <p><b>1</b> / ${pages}</p>
+    <button type="button" aria-label="다음 페이지" ${pages > 1 ? "" : 'aria-disabled="true"'}>›</button>
+    <button type="button" aria-label="마지막 페이지" ${pages > 1 ? "" : 'aria-disabled="true"'}>»</button>
+  </nav></div>`;
+
+const customerTable = `
+  <div class="scroller"><table>
+    <thead><tr><th>이름</th><th class="w-phone">전화번호</th><th class="w-act end">관리</th></tr></thead>
+    <tbody>${customers.map(([name, phone]) => `
+      <tr><td><span class="name">${name}</span></td><td>${phone}</td>
+      <td class="end"><button type="button" class="btn small" aria-label="${name} 고객 정보 수정">수정</button></td></tr>`).join("")}
+    </tbody>
+  </table></div>${pager("고객 목록", 2)}`;
+
+const treatmentTable = (rows) => `
+  <div class="scroller"><table>
+    <thead><tr><th>시술명</th><th class="w-dur end">소요시간</th><th class="w-price end">가격</th></tr></thead>
+    <tbody>${rows.map(([name, duration, price]) => `
+      <tr><td><span class="name">${name}</span></td>
+      <td class="end">${duration}<span class="unit">분</span></td>
+      <td class="end">${price}<span class="unit">원</span></td></tr>`).join("")}
+    </tbody>
+  </table></div>${pager("시술 목록", 1)}`;
+
+const skeleton = `<div role="status" aria-label="시술 목록을 불러오는 중이에요.">${["s1", "s2", "s3", "s1"].map((lead) => `
+  <div class="skel"><i class="${lead}"></i><i class="tail"></i></div>`).join("")}</div>`;
+
+const empty = `<div class="state"><p class="ttl">아직 등록된 시술이 없어요</p><p class="sub">시술 등록으로 첫 시술을 추가해보세요.</p></div>`;
+
+const failed = `<div class="state"><p class="tag">불러오기 실패</p>
+  <p class="msg">시술 목록을 불러오지 못했어요. 시술이 없다는 뜻은 아니에요.</p>
+  <button type="button" class="btn">다시 시도</button></div>`;
+
+// 머리말 안 순서: 제목 → 건수 → 설명 → 페이지 크기 → 등록 버튼. 건수·페이지 크기는 받은 목록이 없으면 숨는다
+const header = ({ title, count, desc, add, sizes = true }) => `
+  <div class="ph">
+    <h1>${title}</h1>
+    ${count ? `<p class="count">${count}</p>` : ""}
+    <p class="desc">${desc}</p>
+    <div class="acts">
+      ${sizes ? `<div class="psize"><select aria-label="페이지당 행 수"><option>10개씩</option><option>20개씩</option><option>50개씩</option></select></div>` : ""}
+      <button type="button" class="btn primary">${add}</button>
+    </div>
+  </div>`;
+
+const treatmentHeader = (count, sizes = true) => header({ title: "시술", count, desc: "예약에 쓸 시술의 기본 소요시간과 가격을 관리해요.", add: "시술 등록", sizes });
+
+const field = ({ label, hint, error, amount, unit, value = "", placeholder, focus }) => `
+  <div class="field">
+    <label>${label}<i aria-hidden="true">*</i></label>
+    <div class="inp ${amount ? "amount" : ""} ${error ? "invalid" : ""} ${focus ? "focus" : ""}">
+      <input value="${value}" placeholder="${placeholder}" ${error ? 'aria-invalid="true"' : ""} aria-label="${label}">
+      ${unit ? `<span>${unit}</span>` : ""}
+    </div>
+    ${error ? `<p class="err">${error}</p>` : hint ? `<p class="hint">${hint}</p>` : ""}
+  </div>`;
+
+const form = ({ values = {}, errors = {}, notice = false }) => `
+  <div class="overlay"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="f-title">
+    <div class="f-head">
+      <h2 id="f-title">새 시술 등록</h2>
+      <button type="button" class="f-close" aria-label="등록 닫기">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3l10 10M13 3L3 13"/></svg>
+      </button>
+    </div>
+    <div class="f-body">
+      ${field({ label: "시술명", placeholder: "예: 젤 원컬러", value: values.name, error: errors.name, focus: Boolean(errors.name) })}
+      ${field({ label: "소요시간", hint: "분 단위 정수로 입력해주세요.", placeholder: "60", amount: true, unit: "분", value: values.duration, error: errors.duration })}
+      ${field({ label: "가격", hint: "원 단위로 입력해주세요. 무료 시술은 0을 입력해요.", placeholder: "0", amount: true, unit: "원", value: values.price, error: errors.price })}
+    </div>
+    <div class="f-foot">
+      ${notice ? `<div class="notice" role="status"><span class="mark" aria-hidden="true">!</span><div>
+        <p class="n-ttl">저장됐는지 확인하지 못했어요.</p>
+        <p class="n-desc">서버에 저장됐을 수도 있어요. 입력 내용은 그대로 두었어요. 시트를 닫고 시술 목록에서 확인한 뒤, 없을 때만 다시 저장해주세요.</p>
+      </div></div>` : ""}
+      <div class="f-acts"><button type="button" class="btn">취소</button><button type="button" class="btn primary">시술 저장</button></div>
+    </div>
+  </div></div>`;
+
+const treatmentList = treatmentHeader("전체 4개") + treatmentTable(treatments);
+
+const screens = {
+  customers: { tab: "고객 목록", nav: "고객", note: "머리말: 한 줄 64px. 제목 20px 굵게 → 건수(본문색, 굵기 500) → 설명(보조색) → 오른쪽 끝에 페이지 크기 선택과 등록 버튼. 건수와 설명은 색과 굵기로 구분하고, 페이지 크기 선택은 등록 버튼과 높이가 같다(넓은 화면 32px, 1024px 미만 40px). 표·폼은 지금과 같다.",
+    html: header({ title: "고객", count: "전체 15명", desc: "단골 고객의 연락처를 한곳에서 관리해요.", add: "고객 등록" }) + customerTable },
+  treatments: { tab: "시술 목록", nav: "시술", note: "고객 화면과 같은 머리말. 카드·영문 꼬리표 없이 머리말과 표가 본문 좌우 끝까지 이어진다. 시술명은 굵기 500, 소요시간·가격은 오른쪽 정렬 굵기 400에 보조색 단위. 소요시간 열 120px, 가격 열 160px로 묶어 숫자가 화면 오른쪽에 모인다.",
+    html: treatmentList },
+  long: { tab: "긴 이름·큰 숫자", nav: "시술", note: "긴 시술명은 줄바꿈하고 숫자는 줄바꿈하지 않는다. 좁은 화면에서 표가 넘치면 표 안에서만 가로로 민다.",
+    html: treatmentHeader("전체 6개") + treatmentTable(longTreatments) },
+  form: { tab: "시술 등록 폼", nav: "시술", note: "고객 폼과 같은 틀: 제목 16px, SVG 닫기 버튼, 오른쪽 정렬 취소 + 시술 저장. 720px 미만에서는 아래에서 올라오는 시트이고 두 버튼이 폭을 반씩 나눈다. 영문 꼬리표(TREATMENT)는 없다.",
+    html: treatmentList + form({}) },
+  invalid: { tab: "입력 오류", nav: "시술", note: "세 칸을 비운 채 저장: 각 칸 아래에 오류 문구(도움말 자리를 대신한다), 입력은 오류색 테두리 2px, 포커스는 시술명 칸. 포커스만 옮겨서는 오류가 지워지지 않는다.",
+    html: treatmentList + form({ errors: { name: "시술 이름을 입력해주세요.", duration: "소요시간을 입력해주세요.", price: "가격을 입력해주세요. 무료라면 0을 입력해요." } }) },
+  unknown: { tab: "저장 여부 불명", nav: "시술", note: "서버에 닿지 못한 저장: 폼이 닫히지 않고 입력값이 남으며 버튼 줄 바로 위에 알림이 뜬다. 알림이 없을 때는 이 자리가 비지 않는다.",
+    html: treatmentList + form({ values: { name: "젤 원컬러", duration: "60", price: "35,000" }, notice: true }) },
+  loading: { tab: "로딩", nav: "시술", note: "첫 응답 전: 건수와 페이지 크기 선택은 숨고 등록 버튼은 남는다. 표 자리에 행 높이의 뼈대 4줄.",
+    html: treatmentHeader("", false) + skeleton },
+  empty: { tab: "빈 상태", nav: "시술", note: "시술이 0개: 표 자리에 왼쪽 정렬 제목 + 한 줄 안내. 버튼을 더 두지 않는다(등록 버튼은 머리말에 있다).",
+    html: treatmentHeader("전체 0개", false) + empty },
+  failed: { tab: "조회 실패", nav: "시술", note: "받은 목록 없이 실패: 표 자리에 왼쪽 정렬로 '불러오기 실패' 딱지 + 설명 + 다시 시도.",
+    html: treatmentHeader("", false) + failed },
+};
+
+const shell = (screen) => `
+  <header class="side">
+    <span class="brand"><i aria-hidden="true"></i>O2O</span>
+    <nav class="nav" aria-label="주요 메뉴">${["고객", "시술", "예약"].map((name) => `<a href="#" ${name === screen.nav ? 'aria-current="page"' : ""}>${name}</a>`).join("")}</nav>
+    <span class="chip"><i aria-hidden="true"></i>로그인 연결 전</span>
+  </header>
+  <main class="main">${screen.html}</main>`;
+
+const params = new URLSearchParams(location.search);
+function applyTheme(accent, base) {
+  const root = document.documentElement;
+  if (accent) root.dataset.accent = accent; else delete root.dataset.accent;
+  if (base) root.dataset.base = base; else delete root.dataset.base;
+}
+applyTheme(params.get("accent"), params.get("base"));
+
+if (params.has("frame")) {
+  // 틀 안에서는 화면 하나만 실제 폭으로 그린다
+  document.documentElement.classList.add("frame");
+  document.getElementById("screen").innerHTML = shell(screens[params.get("frame")] || screens.customers);
+} else {
+  let pick = screens[params.get("v")] ? params.get("v") : "customers";
+  let theme = [params.get("accent") || "", params.get("base") || ""];
+  const wide = document.getElementById("f-wide"), phone = document.getElementById("f-phone"), fit = document.getElementById("pv-wide");
+  const tabs = document.getElementById("pv-tabs");
+  tabs.innerHTML = Object.entries(screens).map(([key, screen]) => `<button type="button" data-pick="${key}">${screen.tab}</button>`).join("");
+  const render = () => {
+    const query = `?frame=${pick}` + (theme[0] ? `&accent=${theme[0]}&base=${theme[1]}` : "");
+    wide.src = location.pathname + query;
+    phone.src = location.pathname + query;
+    document.getElementById("pv-note").textContent = screens[pick].note;
+    tabs.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.pick === pick)));
+  };
+  const scale = () => {
+    const s = Math.min(1, fit.clientWidth / 1280);
+    wide.style.transform = `scale(${s})`;
+    fit.style.height = `${640 * s}px`;
+  };
+  tabs.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    pick = button.dataset.pick;
+    render();
+  });
+  document.querySelectorAll("[data-theme]").forEach((b) => b.addEventListener("click", () => {
+    theme = b.dataset.theme ? b.dataset.theme.split(",") : ["", ""];
+    applyTheme(theme[0], theme[1]);
+    render();
+  }));
+  addEventListener("resize", scale);
+  render();
+  scale();
+}
+</script>
+</body>
+</html>

@@ -13,8 +13,8 @@ export type SelectProps = Omit<
 > & {
   /** Field 밖에서 오류 상태를 직접 지정한다. Field 안에서는 Field의 error가 기본값이다. */
   invalid?: boolean | undefined;
-  /** small은 목록 머리처럼 좁은 자리에 쓴다(작은 버튼과 같은 높이). */
-  size?: "medium" | "small" | undefined;
+  /** button·small은 버튼 옆에 둘 때 쓴다(button은 기본 버튼, small은 작은 버튼과 같은 높이). */
+  size?: "medium" | "button" | "small" | undefined;
 };
 
 /** 네이티브 단일 select. 옵션은 option 요소로 전달한다. */
@@ -43,6 +43,8 @@ export function Select({
         {...stylex.props(
           controlStyles.base,
           styles.select,
+          size !== "medium" && styles.dense,
+          size === "button" && styles.button,
           size === "small" && styles.small,
           isInvalid && controlStyles.invalid,
           disabled && controlStyles.disabled,
@@ -69,13 +71,18 @@ const styles = stylex.create({
     cursor: "pointer",
   },
   // 터치 화면에서는 16px 미만이면 iOS가 선택 시 화면을 확대한다
-  small: {
-    minHeight: controls.buttonHeightSmall,
+  dense: {
     paddingLeft: "8px",
     fontSize: {
       default: "13px",
       [breakpoints.compact]: controls.fontSize,
     },
+  },
+  button: {
+    minHeight: controls.buttonHeight,
+  },
+  small: {
+    minHeight: controls.buttonHeightSmall,
   },
   // 네이티브 화살표 대신 같은 위치에 그리는 꺾쇠. 클릭은 select로 통과시킨다.
   chevron: {
