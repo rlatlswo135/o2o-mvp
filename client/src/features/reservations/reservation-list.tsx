@@ -47,7 +47,7 @@ export function ReservationList({
     columnHelper.display({
       id: "actions",
       header: "관리",
-      meta: { align: "end" },
+      meta: { align: "end", width: "184px" },
       cell: ({ row: { original: reservation } }) => {
         if (reservation.cancelledAt !== null) {
           return (
@@ -137,15 +137,17 @@ export function ReservationList({
 }
 
 const styles = stylex.create({
+  // 표 칸의 위아래 여백(4px)에 더해 쌓인 칸이 위아래 8px을 갖게 한다. 한 줄 행은 40px 그대로다
   stack: {
     display: "flex",
     flexDirection: "column",
     gap: "2px",
+    paddingBlock: "4px",
   },
   time: {
-    fontSize: "15px",
+    fontSize: "13px",
     fontVariantNumeric: "tabular-nums",
-    fontWeight: 600,
+    fontWeight: 500,
     whiteSpace: "nowrap",
   },
   sub: {
@@ -160,10 +162,13 @@ const styles = stylex.create({
   name: {
     display: "block",
     minWidth: "120px",
-    fontWeight: 600,
+    fontWeight: 500,
     whiteSpace: "normal",
     wordBreak: "keep-all",
     overflowWrap: "anywhere",
+  },
+  treatmentName: {
+    fontWeight: 400,
   },
   names: {
     display: "flex",
@@ -196,7 +201,7 @@ const styles = stylex.create({
   },
   manage: {
     display: "inline-flex",
-    gap: "6px",
+    gap: "8px",
     minWidth: "170px",
     justifyContent: "flex-end",
   },
@@ -212,6 +217,7 @@ const baseColumns = columnHelper.columns([
   columnHelper.display({
     id: "time",
     header: "시간",
+    meta: { width: "152px" },
     cell: ({ row: { original: reservation } }) => (
       <span {...stylex.props(styles.stack, cancelledText(reservation))}>
         <span {...stylex.props(styles.time)}>
@@ -249,11 +255,11 @@ const baseColumns = columnHelper.columns([
       return (
         <span {...stylex.props(styles.stack, cancelledText(reservation))}>
           {treatments.length === 1 ? (
-            <span {...stylex.props(styles.name)}>{treatments[0]?.name}</span>
+            <span {...stylex.props(styles.name, styles.treatmentName)}>{treatments[0]?.name}</span>
           ) : (
             <ul {...stylex.props(styles.names)}>
               {treatments.map((treatment) => (
-                <li key={treatment.id} {...stylex.props(styles.name)}>
+                <li key={treatment.id} {...stylex.props(styles.name, styles.treatmentName)}>
                   {treatment.name}
                 </li>
               ))}
@@ -271,6 +277,7 @@ const baseColumns = columnHelper.columns([
   columnHelper.display({
     id: "status",
     header: "상태",
+    meta: { width: "216px" },
     cell: ({ row: { original: reservation } }) =>
       reservation.cancelledAt === null ? (
         <span {...stylex.props(styles.badge, styles.statusColumn)}>
@@ -279,7 +286,7 @@ const baseColumns = columnHelper.columns([
       ) : (
         <span {...stylex.props(styles.stack, styles.statusColumn)}>
           <span {...stylex.props(styles.badge)}>
-            <Badge tone="neutral">취소</Badge>
+            <Badge tone="danger">취소</Badge>
           </span>
           <span {...stylex.props(styles.sub)}>
             {formatMoment(reservation.cancelledAt, kst(reservation.startAt).year)} 취소
