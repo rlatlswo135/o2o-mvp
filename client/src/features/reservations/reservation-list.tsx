@@ -16,6 +16,8 @@ export type ReservationListProps = {
   date: string;
   includeCancelled: boolean;
   actions: ReactNode;
+  // 머리말과 표 사이의 조건 줄
+  conditions: ReactNode;
   // 수정·취소 시트가 열려 있는 예약. 행 버튼의 aria-expanded에 쓴다
   editingId: number | undefined;
   cancellingId: number | undefined;
@@ -27,6 +29,7 @@ export function ReservationList({
   date,
   includeCancelled,
   actions,
+  conditions,
   editingId,
   cancellingId,
   onEdit,
@@ -88,23 +91,28 @@ export function ReservationList({
 
   const monthDay = formatMonthDay(date);
 
+  const formatReservationCount = (count: number) => {
+    const total = `${count.toLocaleString("ko-KR")}건`;
+    if (!includeCancelled) return `예약 ${total}`;
+    if (cancelledCount === 0) return total;
+    return `${total} (취소 ${cancelledCount.toLocaleString("ko-KR")}건 포함)`;
+  };
+
   return (
     <DataTable.Root
       title={`${monthDay} 예약 목록`}
+      titleHeading={false}
       query={query}
       columns={columns}
       getRowId={(reservation) => String(reservation.id)}
     >
-      <DataTable.Header actions={actions}>
-        <DataTable.Count>
-          {(count) =>
-            includeCancelled
-              ? `${count.toLocaleString("ko-KR")}건${cancelledCount > 0 ? ` (취소 ${cancelledCount.toLocaleString("ko-KR")}건 포함)` : ""}`
-              : `예약 ${count.toLocaleString("ko-KR")}건`
-          }
-        </DataTable.Count>
-        <DataTable.PageSize />
-      </DataTable.Header>
+      <DataTable.PageHeader
+        title="예약"
+        count={formatReservationCount}
+        description="날짜별로 예약을 확인하고 등록·수정·취소해요."
+        actions={actions}
+      />
+      {conditions}
       <DataTable.Content
         pending={<Skeleton label="예약 목록을 불러오는 중이에요." rows={3} />}
         error={

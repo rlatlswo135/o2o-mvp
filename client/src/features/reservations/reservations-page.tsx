@@ -9,8 +9,6 @@ import { useRef, useState } from "react";
 
 import { Button, Sheet } from "@/shared/ui";
 
-import { breakpoints } from "../../shared/ui/breakpoints.stylex.ts";
-import { colors, radius, shadows } from "../../shared/ui/theme.stylex.ts";
 import { CancelReservationForm } from "./forms/cancel-reservation-form.tsx";
 import { CreateReservationForm } from "./forms/create-reservation-form.tsx";
 import { EditReservationForm } from "./forms/edit-reservation-form.tsx";
@@ -86,41 +84,34 @@ export function ReservationsPage() {
 
   return (
     <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.header)}>
-        <p {...stylex.props(styles.eyebrow)}>RESERVATIONS</p>
-        <h1 {...stylex.props(styles.title)}>예약</h1>
-        <p {...stylex.props(styles.description)}>날짜별로 예약을 확인하고 등록·수정·취소해요.</p>
-      </div>
-
-      <ReservationDateBar
+      <ReservationList
         date={date}
-        today={today}
         includeCancelled={includeCancelled}
-        onChange={handleDateChange}
-        onIncludeCancelledChange={handleIncludeCancelledChange}
+        editingId={panel?.mode === "edit" ? panel.reservation.id : undefined}
+        cancellingId={panel?.mode === "cancel" ? panel.reservation.id : undefined}
+        onEdit={handleRowAction("edit")}
+        onCancel={handleRowAction("cancel")}
+        conditions={
+          <ReservationDateBar
+            date={date}
+            today={today}
+            includeCancelled={includeCancelled}
+            onChange={handleDateChange}
+            onIncludeCancelledChange={handleIncludeCancelledChange}
+          />
+        }
+        actions={
+          <Button
+            ref={openButtonRef}
+            aria-haspopup="dialog"
+            aria-expanded={panel?.mode === "create"}
+            aria-controls={panel?.mode === "create" ? panelId : undefined}
+            onClick={handleOpen}
+          >
+            예약 등록
+          </Button>
+        }
       />
-
-      <div {...stylex.props(styles.card)}>
-        <ReservationList
-          date={date}
-          includeCancelled={includeCancelled}
-          editingId={panel?.mode === "edit" ? panel.reservation.id : undefined}
-          cancellingId={panel?.mode === "cancel" ? panel.reservation.id : undefined}
-          onEdit={handleRowAction("edit")}
-          onCancel={handleRowAction("cancel")}
-          actions={
-            <Button
-              ref={openButtonRef}
-              aria-haspopup="dialog"
-              aria-expanded={panel?.mode === "create"}
-              aria-controls={panel?.mode === "create" ? panelId : undefined}
-              onClick={handleOpen}
-            >
-              + 예약 등록
-            </Button>
-          }
-        />
-      </div>
 
       <Sheet
         id={panelId}
@@ -154,65 +145,12 @@ export function ReservationsPage() {
   );
 }
 
+// 공통 틀의 본문 영역(surface)을 그대로 쓰고 카드로 감싸지 않는다
 const styles = stylex.create({
-  // 공통 틀의 본문 영역에는 여백이 없어 이 화면이 바깥 여백과 바탕을 직접 둔다.
   page: {
     display: "flex",
     flexDirection: "column",
     flexGrow: 1,
-    gap: {
-      default: "24px",
-      [breakpoints.narrow]: "20px",
-    },
-    padding: {
-      default: "24px",
-      [breakpoints.compact]: "16px",
-    },
-    backgroundColor: colors.canvas,
-  },
-  header: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "6px",
-  },
-  eyebrow: {
-    margin: 0,
-    color: colors.accent,
-    fontSize: "11px",
-    fontWeight: 700,
-    lineHeight: "16px",
-    letterSpacing: "0.14em",
-  },
-  title: {
-    margin: 0,
-    fontSize: {
-      default: "30px",
-      [breakpoints.narrow]: "24px",
-    },
-    fontWeight: 700,
-    lineHeight: {
-      default: "38px",
-      [breakpoints.narrow]: "32px",
-    },
-    letterSpacing: "-0.02em",
-  },
-  description: {
-    margin: 0,
-    color: colors.textMuted,
-    fontSize: "15px",
-    lineHeight: "24px",
-  },
-  card: {
     minWidth: 0,
-    padding: {
-      default: "24px",
-      [breakpoints.narrow]: "16px",
-    },
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: colors.border,
-    borderRadius: radius.card,
-    backgroundColor: colors.surface,
-    boxShadow: shadows.card,
   },
 });
