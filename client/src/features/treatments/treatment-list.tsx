@@ -19,14 +19,17 @@ export function TreatmentList({ actions }: TreatmentListProps) {
   return (
     <DataTable.Root
       title="시술 목록"
+      titleHeading={false}
       query={query}
       columns={columns}
       getRowId={(treatment) => String(treatment.id)}
     >
-      <DataTable.Header actions={actions}>
-        <DataTable.Count>{(count) => `전체 ${count.toLocaleString("ko-KR")}개`}</DataTable.Count>
-        <DataTable.PageSize />
-      </DataTable.Header>
+      <DataTable.PageHeader
+        title="시술"
+        count={(count) => `전체 ${count.toLocaleString("ko-KR")}개`}
+        description="예약에 쓸 시술의 기본 소요시간과 가격을 관리해요."
+        actions={actions}
+      />
       <DataTable.Content
         pending={<Skeleton label="시술 목록을 불러오는 중이에요." rows={4} />}
         error={
