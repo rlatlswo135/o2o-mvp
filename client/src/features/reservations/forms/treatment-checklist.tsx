@@ -8,6 +8,7 @@ import { a11yStyles, groupStyles } from "@/shared/ui/internal/control-styles.ts"
 import type { ChoiceKind, TreatmentRow } from "../reservations.schema.ts";
 
 import { colors, controls } from "../../../shared/ui/theme.stylex.ts";
+import { AlertIcon } from "../alert-icon.tsx";
 import { formatMinutes } from "../reservations.util.ts";
 
 export type TreatmentChecklistProps = {
@@ -139,9 +140,7 @@ export function TreatmentChecklist({
 
       {error && (
         <p id={errorId} {...stylex.props(styles.error)}>
-          <span aria-hidden="true" {...stylex.props(styles.errorMark)}>
-            !
-          </span>
+          <AlertIcon />
           {error}
         </p>
       )}
@@ -296,20 +295,5 @@ const styles = stylex.create({
     fontSize: controls.hintFontSize,
     fontWeight: 500,
     lineHeight: "18px",
-  },
-  errorMark: {
-    display: "inline-flex",
-    flexShrink: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    width: "14px",
-    height: "14px",
-    marginTop: "2px",
-    borderRadius: "50%",
-    backgroundColor: colors.danger,
-    color: "#fff",
-    fontSize: "10px",
-    fontWeight: 800,
-    lineHeight: 1,
   },
 });

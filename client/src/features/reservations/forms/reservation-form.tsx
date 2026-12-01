@@ -25,6 +25,7 @@ import type {
 import type { NoticeContent } from "@/shared/ui";
 
 import { customerQueries } from "@/features/customers/customers.api.ts";
+import { AlertIcon } from "@/features/reservations/alert-icon.tsx";
 import { ReservationSheetFrame } from "@/features/reservations/forms/reservation-sheet-frame.tsx";
 import { TreatmentChecklist } from "@/features/reservations/forms/treatment-checklist.tsx";
 import {
@@ -393,9 +394,7 @@ function ChoiceNote({
     case "failed":
       return (
         <div id={id} {...stylex.props(styles.note, styles.noteDanger)}>
-          <span aria-hidden="true" {...stylex.props(styles.noteMark)}>
-            !
-          </span>
+          <AlertIcon />
           <span>{subject} 목록을 불러오지 못했어요.</span>
           <Button variant="secondary" size="small" onClick={onRetry}>
             다시 시도
@@ -510,20 +509,6 @@ const styles = stylex.create({
   noteDanger: {
     color: colors.danger,
     fontWeight: 500,
-  },
-  noteMark: {
-    display: "inline-flex",
-    flexShrink: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    width: "14px",
-    height: "14px",
-    borderRadius: "50%",
-    backgroundColor: colors.danger,
-    color: "#fff",
-    fontSize: "10px",
-    fontWeight: 800,
-    lineHeight: 1,
   },
   noteLink: {
     color: colors.text,

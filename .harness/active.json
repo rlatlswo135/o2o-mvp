@@ -1,10 +1,10 @@
 {
-  "story": "S038",
-  "story_hash": "ae55d33de2f59da572cb69846b48acd709843ffd5eaa7d1fa3db362449f842bd",
-  "planning_from": "20261201T003635153000Z-db24823bff29",
+  "story": "S039",
+  "story_hash": "2309319bef9955d1e718898f267b826adff953387a8f270901166c4845c25006",
+  "planning_from": "20261201T023417940000Z-29a7bab737bf",
   "phase": "implementing",
   "note": "User explicitly approved designer handoff.",
-  "updated": "2026-12-01T02:01:28.151Z",
+  "updated": "2026-12-01T03:01:35.963Z",
   "quality_roles": [
     "reviewer",
     "designer",
@@ -12,23 +12,23 @@
     "refactor"
   ],
   "design": {
-    "file": ".harness/stories/S038/design.md",
-    "hash": "6e43d4672ce85d20839974094a3d3cb1bf690af624881e7d7ab3bd5ccc1b0b4d",
-    "preview": ".harness/stories/S038/preview.html",
-    "preview_hash": "25319b6f26cb5dbc8818278c8422500cc9dd898d38e76ebe67a70377f1c8ff03"
+    "file": ".harness/stories/S039/design.md",
+    "hash": "ecc4c0e9c1d587b792e4ae97ef6ae45428ffd72b302322a95dd0f9e3733373e0",
+    "preview": ".harness/stories/S039/preview.html",
+    "preview_hash": "a795442910f77cfb68126b3bb59d10f4cf17377761abff8ccd9ae335797fdc0d"
   },
   "approval": {
     "kind": "handoff",
-    "story_hash": "ae55d33de2f59da572cb69846b48acd709843ffd5eaa7d1fa3db362449f842bd",
-    "message_id": "20261201T020128010000Z-8f12fb577d62"
+    "story_hash": "2309319bef9955d1e718898f267b826adff953387a8f270901166c4845c25006",
+    "message_id": "20261201T030135769000Z-db8b21e7b403"
   },
   "approved_source": {
     "fingerprint": "files-v3",
-    "baseline": "8242b33248294546a7d8faa5f948b29fdd28447b626dd1c2bb90bc411afac648",
+    "baseline": "2d9ebb190c46ba156e41701a38d87fa76207235fc1a1d63210a099f7279e036a",
     "manifest": {
-      "file": ".harness/baselines/approved-S038.json",
-      "hash": "ec79cbd21a2b840f09649348555e91b1393935e78c74571a241eed54d336dccf"
+      "file": ".harness/baselines/approved-S039.json",
+      "hash": "0987818b4ba5b1ef33bb7666c73cebd9be51f59ee3e906bbb2377e048a418337"
     },
-    "commit": "683570a6fa11b9201029cb19f66a795740051299"
+    "commit": "f3c9af9497bccb6ae65991c3991c78e41c0844c4"
   }
 }

@@ -8,7 +8,8 @@ import { useId, useRef, useState } from "react";
 import { Button, Input, Switch } from "@/shared/ui";
 
 import { breakpoints } from "../../shared/ui/breakpoints.stylex.ts";
-import { colors, controls } from "../../shared/ui/theme.stylex.ts";
+import { colors, controls, radius } from "../../shared/ui/theme.stylex.ts";
+import { AlertIcon } from "./alert-icon.tsx";
 import { formatBarDate, formatDay, formatMonthDay } from "./reservations.util.ts";
 
 export type ReservationDateBarProps = {
@@ -86,14 +87,12 @@ export function ReservationDateBar({
       {/* 폼 상자를 풀어 컨트롤이 조건 줄에 바로 놓이게 한다. 스위치는 날짜 확정과 묶이지 않게 폼 밖에 둔다 */}
       <form noValidate onSubmit={handleConfirm} {...stylex.props(styles.form)}>
         <div {...stylex.props(styles.nav)}>
-          <Button
-            variant="secondary"
-            aria-label={`이전 날 (${formatMonthDay(previous)})`}
-            aria-disabled={!isSupportedDate(previous) || undefined}
+          <DayButton
+            direction="previous"
+            label={`이전 날 (${formatMonthDay(previous)})`}
+            unavailable={!isSupportedDate(previous)}
             onClick={() => go(previous)}
-          >
-            ‹
-          </Button>
+          />
           <div {...stylex.props(styles.input)}>
             <Input
               ref={inputRef}
@@ -109,14 +108,12 @@ export function ReservationDateBar({
               onKeyDown={handleKeyDown}
             />
           </div>
-          <Button
-            variant="secondary"
-            aria-label={`다음 날 (${formatMonthDay(next)})`}
-            aria-disabled={!isSupportedDate(next) || undefined}
+          <DayButton
+            direction="next"
+            label={`다음 날 (${formatMonthDay(next)})`}
+            unavailable={!isSupportedDate(next)}
             onClick={() => go(next)}
-          >
-            ›
-          </Button>
+          />
         </div>
         <div {...stylex.props(styles.actions)}>
           <Button variant="secondary" onClick={() => go(today)}>
@@ -143,9 +140,7 @@ export function ReservationDateBar({
       {/* 입력 안에서 Enter로 확정하면 포커스가 움직이지 않아 오류는 alert로 읽힌다. 안내는 글자마다 바뀌어 live로 두지 않는다 */}
       {draft?.error ? (
         <p id={messageId} role="alert" {...stylex.props(styles.message, styles.error)}>
-          <span aria-hidden="true" {...stylex.props(styles.errorMark)}>
-            !
-          </span>
+          <AlertIcon />
           {draft.error}
         </p>
       ) : (
@@ -156,6 +151,41 @@ export function ReservationDateBar({
         )
       )}
     </div>
+  );
+}
+
+type DayButtonProps = {
+  direction: "previous" | "next";
+  label: string;
+  // 지원 범위 밖 날짜. 누르면 아무것도 하지 않고, 포커스를 잃지 않게 disabled 대신 aria-disabled로 알린다
+  unavailable: boolean;
+  onClick: () => void;
+};
+
+// 공용 Button은 좌우 여백이 있어 정사각 아이콘 버튼을 여기서 그린다. 모양은 보조 버튼과 같다
+function DayButton({ direction, label, unavailable, onClick }: DayButtonProps) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-disabled={unavailable || undefined}
+      onClick={onClick}
+      {...stylex.props(styles.dayButton)}
+    >
+      <svg
+        aria-hidden="true"
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d={direction === "previous" ? "M10 3L5 8l5 5" : "M6 3l5 5-5 5"} />
+      </svg>
+    </button>
   );
 }
 
@@ -227,6 +257,32 @@ const styles = stylex.create({
     },
     minWidth: 0,
   },
+  dayButton: {
+    display: "inline-flex",
+    flexShrink: 0,
+    alignItems: "center",
+    justifyContent: "center",
+    width: controls.buttonHeight,
+    height: controls.buttonHeight,
+    padding: 0,
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: colors.border,
+    borderRadius: radius.pill,
+    backgroundColor: {
+      default: colors.surface,
+      ":hover": colors.neutralSurface,
+    },
+    color: colors.text,
+    cursor: "pointer",
+    outlineStyle: {
+      default: "none",
+      ":focus-visible": "solid",
+    },
+    outlineWidth: "2px",
+    outlineOffset: "2px",
+    outlineColor: colors.focusRing,
+  },
   filter: {
     display: "flex",
     marginInlineStart: "auto",
@@ -280,20 +336,5 @@ const styles = stylex.create({
     gap: "4px",
     color: colors.danger,
     fontWeight: 500,
-  },
-  errorMark: {
-    display: "inline-flex",
-    flexShrink: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    width: "14px",
-    height: "14px",
-    marginTop: "2px",
-    borderRadius: "50%",
-    backgroundColor: colors.danger,
-    color: "#fff",
-    fontSize: "10px",
-    fontWeight: 800,
-    lineHeight: 1,
   },
 });

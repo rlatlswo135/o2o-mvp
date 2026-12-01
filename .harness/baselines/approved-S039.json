@@ -1,6 +1,6 @@
 {
   "fingerprint": "files-v3",
-  "baseline": "8242b33248294546a7d8faa5f948b29fdd28447b626dd1c2bb90bc411afac648",
+  "baseline": "2d9ebb190c46ba156e41701a38d87fa76207235fc1a1d63210a099f7279e036a",
   "files": {
     ".gitignore": {
       "kind": "file",
@@ -80,7 +80,7 @@
     "client/src/features/customers/customer-list.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "5f9a3402ca10d80606591f76f36cf8df9e4bf63a9255c92decc3348b2a0c8f03"
+      "hash": "38f31e799baf0267dfdc2d4d3d1561c97cb9c660b5d195f7c4abd2c14254db3f"
     },
     "client/src/features/customers/customers-page.tsx": {
       "kind": "file",
@@ -180,17 +180,17 @@
     "client/src/features/treatments/forms/treatment-form.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "7794b22e5b331b8f81c8fb649aa5943e68a1fc925cebb64d480d924a250aff05"
+      "hash": "8abb16f7fbd5c664129a3ea727b2ec07ce644bc3ef728aa033560e48770e382d"
     },
     "client/src/features/treatments/treatment-list.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "7f0bc9b251211072b6d8c73b9c3857920f52191e314325fff90503675ecbaca7"
+      "hash": "dcbf5a242b3fc10dbcfa1a7c8ebe5655f813ed6a72919a0acf1555f827dab37a"
     },
     "client/src/features/treatments/treatments-page.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "d0d4a059c06039e2ccbbd2965f5b1c02ca2121586fe691a3062f201b7672d169"
+      "hash": "4f38a510930cacc0aa2a2540bdba265979e54fd2d5362c81b51a76d7acad0adf"
     },
     "client/src/features/treatments/treatments.api.ts": {
       "kind": "file",
@@ -355,7 +355,7 @@
     "client/src/shared/ui/data-table/data-table.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "a37734fdbd23ea3bd022849aeee9a32f80f8ed24e84a5d84fb76049dbd0a54cb"
+      "hash": "bdb8b4fb1d0ad69237266122b55c49b3ca5f92d51d5614816797e3f9a10cc1d6"
     },
     "client/src/shared/ui/dialog/dialog.test.tsx": {
       "kind": "file",
@@ -455,7 +455,7 @@
     "client/src/shared/ui/select/select.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "5c5dc951a64ed5b943eedbfa083ae5e8aca62813ffcb52655178092176a5b1c9"
+      "hash": "e937b412c9f4cb6a1d30352207d961959a0e6a8fc7aae12cb058b26ed9d967f6"
     },
     "client/src/shared/ui/sheet/sheet.test.tsx": {
       "kind": "file",
