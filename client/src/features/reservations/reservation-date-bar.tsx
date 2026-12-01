@@ -93,6 +93,7 @@ export function ReservationDateBar({ date, today, onChange }: ReservationDateBar
             <Input
               ref={inputRef}
               type="date"
+              size="button"
               aria-label="조회 날짜"
               aria-describedby={draft?.error || hint ? messageId : undefined}
               invalid={draft?.error ? true : undefined}
