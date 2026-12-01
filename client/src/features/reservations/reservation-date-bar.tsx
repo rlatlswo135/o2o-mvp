@@ -5,8 +5,9 @@ import { kst } from "@o2o/shared/date";
 import * as stylex from "@stylexjs/stylex";
 import { useId, useRef, useState } from "react";
 
-import { Button, Input } from "@/shared/ui";
+import { Button, Input, Switch } from "@/shared/ui";
 
+import { breakpoints } from "../../shared/ui/breakpoints.stylex.ts";
 import { colors, controls } from "../../shared/ui/theme.stylex.ts";
 import { formatBarDate, formatDay, formatMonthDay } from "./reservations.util.ts";
 
@@ -14,7 +15,9 @@ export type ReservationDateBarProps = {
   // 지금 조회 중인(확정된) 날짜(YYYY-MM-DD)
   date: string;
   today: string;
+  includeCancelled: boolean;
   onChange: (date: string) => void;
+  onIncludeCancelledChange: (include: boolean) => void;
 };
 
 // 입력·달력에서 바꾼 값은 초안이다. [조회]나 Enter로 확정할 때만 조회 날짜가 바뀐다.
@@ -23,7 +26,14 @@ type Draft = { value: string; error: string | null };
 const incompleteMessage = "조회할 날짜를 연·월·일까지 모두 입력해주세요.";
 const rangeMessage = `${minYear}~${maxYear}년 사이의 날짜만 조회할 수 있어요.`;
 
-export function ReservationDateBar({ date, today, onChange }: ReservationDateBarProps) {
+// 머리말과 표 사이의 조건 줄. 날짜는 [조회]로 확정하고 '취소 포함'은 누르는 즉시 적용한다
+export function ReservationDateBar({
+  date,
+  today,
+  includeCancelled,
+  onChange,
+  onIncludeCancelledChange,
+}: ReservationDateBarProps) {
   const messageId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   // 포커스가 빠져도 지우지 않는다. 휴대폰에서 날짜를 고른 뒤 [조회]를 누르면 먼저 포커스가 빠진다
@@ -72,14 +82,9 @@ export function ReservationDateBar({ date, today, onChange }: ReservationDateBar
   const hint = dirty && draft.error === null ? draftHint(draft.value, date) : null;
 
   return (
-    <form
-      role="search"
-      aria-label="조회 날짜"
-      noValidate
-      onSubmit={handleConfirm}
-      {...stylex.props(styles.root)}
-    >
-      <div {...stylex.props(styles.bar)}>
+    <div role="search" aria-label="조회 조건" {...stylex.props(styles.root)}>
+      {/* 폼 상자를 풀어 컨트롤이 조건 줄에 바로 놓이게 한다. 스위치는 날짜 확정과 묶이지 않게 폼 밖에 둔다 */}
+      <form noValidate onSubmit={handleConfirm} {...stylex.props(styles.form)}>
         <div {...stylex.props(styles.nav)}>
           <Button
             variant="secondary"
@@ -118,17 +123,23 @@ export function ReservationDateBar({ date, today, onChange }: ReservationDateBar
             오늘
           </Button>
           {/* 초안이 없어도 비활성으로 만들지 않는다. 확정 직후 비활성이 되면 키보드 포커스를 잃는다 */}
-          <div {...stylex.props(styles.confirm)}>
-            <Button type="submit" variant={dirty ? "primary" : "secondary"}>
-              조회
-            </Button>
-          </div>
+          <Button type="submit" variant={dirty ? "primary" : "secondary"}>
+            조회
+          </Button>
         </div>
-        <span aria-hidden="true" {...stylex.props(styles.label)}>
-          {formatBarDate(date)}
-          {date === today && <span {...stylex.props(styles.today)}> · 오늘</span>}
-        </span>
+      </form>
+      <div {...stylex.props(styles.filter)}>
+        <Switch
+          checked={includeCancelled}
+          onChange={(event) => onIncludeCancelledChange(event.target.checked)}
+        >
+          <span {...stylex.props(styles.switchText)}>취소 포함</span>
+        </Switch>
       </div>
+      <span aria-hidden="true" {...stylex.props(styles.label)}>
+        {formatBarDate(date)}
+        {date === today && <span {...stylex.props(styles.today)}> · 오늘</span>}
+      </span>
       {/* 입력 안에서 Enter로 확정하면 포커스가 움직이지 않아 오류는 alert로 읽힌다. 안내는 글자마다 바뀌어 live로 두지 않는다 */}
       {draft?.error ? (
         <p id={messageId} role="alert" {...stylex.props(styles.message, styles.error)}>
@@ -144,7 +155,7 @@ export function ReservationDateBar({ date, today, onChange }: ReservationDateBar
           </p>
         )
       )}
-    </form>
+    </div>
   );
 }
 
@@ -162,18 +173,25 @@ function draftHint(value: string, date: string) {
   );
 }
 
-const narrow = "@media (max-width: 719px)";
-
+// 넓은 화면은 한 줄: ‹ 입력 › 오늘 조회 …… 취소 포함 확정 날짜.
+// 좁은 화면은 세 줄: 확정 날짜 / ‹ 입력 › / 오늘 조회 …… 취소 포함. DOM 순서(탭 순서)는 바꾸지 않는다
 const styles = stylex.create({
   root: {
-    margin: 0,
-  },
-  // 좁은 화면은 세 줄: 확정 날짜 / ‹ 입력 › / 오늘 조회. DOM 순서(탭 순서)는 바꾸지 않는다
-  bar: {
     display: "flex",
     flexWrap: "wrap",
     alignItems: "center",
     gap: "8px",
+    paddingBlock: "8px",
+    paddingInline: {
+      default: "24px",
+      [breakpoints.compact]: "16px",
+    },
+    borderBottomWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomColor: colors.border,
+  },
+  form: {
+    display: "contents",
   },
   nav: {
     display: "flex",
@@ -181,7 +199,7 @@ const styles = stylex.create({
     gap: "8px",
     flexBasis: {
       default: "auto",
-      [narrow]: "100%",
+      [breakpoints.narrow]: "100%",
     },
     minWidth: 0,
   },
@@ -189,75 +207,77 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: "8px",
-    flexBasis: {
-      default: "auto",
-      [narrow]: "100%",
-    },
-  },
-  confirm: {
-    display: "flex",
-    flexDirection: "column",
-    flexGrow: {
-      default: 0,
-      [narrow]: 1,
-    },
   },
   input: {
     width: {
-      default: "180px",
-      [narrow]: "auto",
+      default: "152px",
+      [breakpoints.narrow]: "auto",
     },
     flexGrow: {
       default: 0,
-      [narrow]: 1,
+      [breakpoints.narrow]: 1,
     },
     flexShrink: {
       default: 0,
-      [narrow]: 1,
+      [breakpoints.narrow]: 1,
     },
     flexBasis: {
       default: "auto",
-      [narrow]: 0,
+      [breakpoints.narrow]: 0,
     },
     minWidth: 0,
+  },
+  filter: {
+    display: "flex",
+    marginInlineStart: "auto",
+  },
+  // 공용 스위치 글자(16px)를 조건 줄 글자 크기에 맞춘다
+  switchText: {
+    fontSize: "13px",
+    lineHeight: "20px",
   },
   // 포커스를 받지 않아 order로 위에 올려도 탭 순서와 어긋나지 않는다
   label: {
     order: {
       default: 0,
-      [narrow]: -1,
-    },
-    marginInlineStart: {
-      default: "auto",
-      [narrow]: 0,
+      [breakpoints.narrow]: -1,
     },
     flexBasis: {
       default: "auto",
-      [narrow]: "100%",
+      [breakpoints.narrow]: "100%",
+    },
+    // 스위치와 12px 띄운다(줄 간격 8px + 4px)
+    marginInlineStart: {
+      default: "4px",
+      [breakpoints.narrow]: 0,
     },
     color: colors.text,
-    fontSize: "15px",
-    fontWeight: 600,
+    fontSize: "13px",
+    fontWeight: 650,
+    lineHeight: "20px",
+    fontVariantNumeric: "tabular-nums",
+    whiteSpace: "nowrap",
   },
   today: {
     color: colors.accentText,
   },
+  // 컨트롤 줄 아래 한 줄
   message: {
-    marginTop: "8px",
-    marginBottom: 0,
-    marginInline: 0,
+    order: 1,
+    flexBasis: "100%",
+    margin: 0,
     color: colors.textMuted,
     fontSize: controls.hintFontSize,
     lineHeight: "18px",
   },
   hintDate: {
     color: colors.text,
-    fontWeight: 600,
+    fontWeight: 650,
   },
   error: {
     display: "flex",
     alignItems: "flex-start",
-    gap: "6px",
+    gap: "4px",
     color: colors.danger,
     fontWeight: 500,
   },

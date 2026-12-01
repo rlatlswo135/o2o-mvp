@@ -92,7 +92,13 @@ export function ReservationsPage() {
         <p {...stylex.props(styles.description)}>날짜별로 예약을 확인하고 등록·수정·취소해요.</p>
       </div>
 
-      <ReservationDateBar date={date} today={today} onChange={handleDateChange} />
+      <ReservationDateBar
+        date={date}
+        today={today}
+        includeCancelled={includeCancelled}
+        onChange={handleDateChange}
+        onIncludeCancelledChange={handleIncludeCancelledChange}
+      />
 
       <div {...stylex.props(styles.card)}>
         <ReservationList
@@ -100,7 +106,6 @@ export function ReservationsPage() {
           includeCancelled={includeCancelled}
           editingId={panel?.mode === "edit" ? panel.reservation.id : undefined}
           cancellingId={panel?.mode === "cancel" ? panel.reservation.id : undefined}
-          onIncludeCancelledChange={handleIncludeCancelledChange}
           onEdit={handleRowAction("edit")}
           onCancel={handleRowAction("cancel")}
           actions={

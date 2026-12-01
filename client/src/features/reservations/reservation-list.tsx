@@ -6,15 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 
 import { formatPhone } from "@/shared/format/phone.ts";
-import {
-  Badge,
-  Button,
-  createAppColumnHelper,
-  DataTable,
-  EmptyState,
-  Skeleton,
-  Switch,
-} from "@/shared/ui";
+import { Badge, Button, createAppColumnHelper, DataTable, EmptyState, Skeleton } from "@/shared/ui";
 
 import { colors, controls } from "../../shared/ui/theme.stylex.ts";
 import { reservationQueries } from "./reservations.api.ts";
@@ -27,7 +19,6 @@ export type ReservationListProps = {
   // 수정·취소 시트가 열려 있는 예약. 행 버튼의 aria-expanded에 쓴다
   editingId: number | undefined;
   cancellingId: number | undefined;
-  onIncludeCancelledChange: (include: boolean) => void;
   onEdit: (reservation: Reservation, trigger: HTMLButtonElement) => void;
   onCancel: (reservation: Reservation, trigger: HTMLButtonElement) => void;
 };
@@ -38,7 +29,6 @@ export function ReservationList({
   actions,
   editingId,
   cancellingId,
-  onIncludeCancelledChange,
   onEdit,
   onCancel,
 }: ReservationListProps) {
@@ -113,12 +103,6 @@ export function ReservationList({
               : `예약 ${count.toLocaleString("ko-KR")}건`
           }
         </DataTable.Count>
-        <Switch
-          checked={includeCancelled}
-          onChange={(event) => onIncludeCancelledChange(event.target.checked)}
-        >
-          취소 포함
-        </Switch>
         <DataTable.PageSize />
       </DataTable.Header>
       <DataTable.Content
