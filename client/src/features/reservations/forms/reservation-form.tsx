@@ -26,7 +26,7 @@ import type { NoticeContent } from "@/shared/ui";
 
 import { customerQueries } from "@/features/customers/customers.api.ts";
 import { AlertIcon } from "@/features/reservations/alert-icon.tsx";
-import { ReservationSheetFrame } from "@/features/reservations/forms/reservation-sheet-frame.tsx";
+import { DialogLayout } from "@/features/reservations/forms/dialog-layout.tsx";
 import { TreatmentChecklist } from "@/features/reservations/forms/treatment-checklist.tsx";
 import {
   previewSchedule,
@@ -158,196 +158,210 @@ export function ReservationForm({
   const keptCustomer = kept?.customer ?? null;
   const customerListed = customerKind === "ready" || customerKind === "empty";
 
+  const handleClose = () => {
+    if (!saving) onClose();
+  };
+
   return (
-    <ReservationSheetFrame
-      rootRef={rootRef}
-      dismissRef={dismissRef}
-      title={title}
-      closeLabel={closeLabel}
-      dismissLabel="닫기"
-      saving={saving}
-      notice={notice}
-      footnote="같은 시간에 겹치는 예약도 저장돼요(중복 검사 미지원)."
-      submit={
-        <Button type="submit" loading={saving} disabled={locked}>
-          {saving ? "저장 중" : submitLabel}
-        </Button>
-      }
-      onSubmit={handleSubmit}
-      onClose={onClose}
-    >
-      {/* handleBlur를 두면 포커스만 옮겨도 제출 오류가 지워진다. 입력을 고칠 때만 지운다 */}
-      <form.Field name="customerId">
-        {(field) => (
-          <Field
-            label="고객"
-            description="동명이인은 전화번호로 구분해요."
-            error={firstError(field.state.meta.errors)}
-            required
-          >
-            <Select
-              name={field.name}
-              value={field.state.value}
-              disabled={saving || locked}
-              aria-describedby={customerKind === "ready" ? undefined : customerNoteId}
-              onChange={(event) => field.handleChange(event.target.value)}
-            >
-              {customerListed ? (
-                <>
-                  {/* 수정 시트에는 자리표시를 두지 않는다. 잘못 고르면 기존 고객이 풀린다 */}
-                  {!keptCustomer && (
+    <DialogLayout.Root ref={rootRef}>
+      <DialogLayout.Header>
+        <DialogLayout.Title>{title}</DialogLayout.Title>
+        <DialogLayout.CloseButton aria-label={closeLabel} disabled={saving} onClick={handleClose} />
+      </DialogLayout.Header>
+      <DialogLayout.Form noValidate aria-busy={saving || undefined} onSubmit={handleSubmit}>
+        <DialogLayout.Body>
+          {/* handleBlur를 두면 포커스만 옮겨도 제출 오류가 지워진다. 입력을 고칠 때만 지운다 */}
+          <form.Field name="customerId">
+            {(field) => (
+              <Field
+                label="고객"
+                description="동명이인은 전화번호로 구분해요."
+                error={firstError(field.state.meta.errors)}
+                required
+              >
+                <Select
+                  name={field.name}
+                  value={field.state.value}
+                  disabled={saving || locked}
+                  aria-describedby={customerKind === "ready" ? undefined : customerNoteId}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                >
+                  {customerListed ? (
+                    <>
+                      {/* 수정 시트에는 자리표시를 두지 않는다. 잘못 고르면 기존 고객이 풀린다 */}
+                      {!keptCustomer && (
+                        <option value="">
+                          {customerKind === "ready" ? "고객을 선택해주세요" : choiceLabels.empty}
+                        </option>
+                      )}
+                      {keptCustomer && !customers.some((item) => item.id === keptCustomer.id) && (
+                        <option value={keptCustomer.id}>
+                          {customerLabel(keptCustomer)} (삭제된 고객)
+                        </option>
+                      )}
+                      {customers.map((customer) =>
+                        customer.id === keptCustomer?.id ? (
+                          <option key={customer.id} value={customer.id}>
+                            {customerLabel(keptCustomer)}
+                            {keptCustomer.name !== customer.name ||
+                            keptCustomer.phone !== customer.phone
+                              ? " (예약 당시 정보)"
+                              : ""}
+                          </option>
+                        ) : (
+                          <option key={customer.id} value={customer.id}>
+                            {customerLabel(customer)}
+                          </option>
+                        ),
+                      )}
+                    </>
+                  ) : keptCustomer ? (
+                    // 목록을 몰라도 기존 고객은 그대로 둘 수 있다
+                    <option value={keptCustomer.id}>{customerLabel(keptCustomer)}</option>
+                  ) : (
                     <option value="">
-                      {customerKind === "ready" ? "고객을 선택해주세요" : choiceLabels.empty}
+                      {choiceLabels[customerKind === "loading" ? "loading" : "failed"]}
                     </option>
                   )}
-                  {keptCustomer && !customers.some((item) => item.id === keptCustomer.id) && (
-                    <option value={keptCustomer.id}>
-                      {customerLabel(keptCustomer)} (삭제된 고객)
-                    </option>
-                  )}
-                  {customers.map((customer) =>
-                    customer.id === keptCustomer?.id ? (
-                      <option key={customer.id} value={customer.id}>
-                        {customerLabel(keptCustomer)}
-                        {keptCustomer.name !== customer.name ||
-                        keptCustomer.phone !== customer.phone
-                          ? " (예약 당시 정보)"
-                          : ""}
-                      </option>
-                    ) : (
-                      <option key={customer.id} value={customer.id}>
-                        {customerLabel(customer)}
-                      </option>
-                    ),
-                  )}
-                </>
-              ) : keptCustomer ? (
-                // 목록을 몰라도 기존 고객은 그대로 둘 수 있다
-                <option value={keptCustomer.id}>{customerLabel(keptCustomer)}</option>
-              ) : (
-                <option value="">
-                  {choiceLabels[customerKind === "loading" ? "loading" : "failed"]}
-                </option>
-              )}
-            </Select>
-            <ChoiceNote
-              id={customerNoteId}
-              kind={customerKind}
-              subject="고객"
-              to="/customers"
-              toLabel="고객 화면으로 이동"
-              disabled={saving}
-              onRetry={() => void customersQuery.refetch()}
-              onNavigate={onClose}
-            />
-          </Field>
-        )}
-      </form.Field>
+                </Select>
+                <ChoiceNote
+                  id={customerNoteId}
+                  kind={customerKind}
+                  subject="고객"
+                  to="/customers"
+                  toLabel="고객 화면으로 이동"
+                  disabled={saving}
+                  onRetry={() => void customersQuery.refetch()}
+                  onNavigate={onClose}
+                />
+              </Field>
+            )}
+          </form.Field>
 
-      <form.Field name="treatmentIds">
-        {(field) => {
-          const preview = previewSchedule(
-            { ...form.state.values, treatmentIds: field.state.value },
-            choices,
-          );
-          const noted = treatmentKind === "failed" || treatmentKind === "empty";
-          return (
-            <TreatmentChecklist
-              id={`${baseId}-treatments`}
-              rows={treatmentRows(field.state.value, choices)}
-              checkedIds={field.state.value}
-              kind={treatmentKind}
-              hasKept={choices.keptTreatments.length > 0}
-              totalMinutes={preview.totalMinutes}
-              disabled={saving || locked}
-              error={firstError(field.state.meta.errors)}
-              noteId={noted ? treatmentNoteId : undefined}
-              note={
-                noted && (
-                  <ChoiceNote
-                    id={treatmentNoteId}
-                    kind={treatmentKind}
-                    subject="시술"
-                    to="/treatments"
-                    toLabel="시술 화면으로 이동"
-                    disabled={saving}
-                    onRetry={() => void treatmentsQuery.refetch()}
-                    onNavigate={onClose}
+          <form.Field name="treatmentIds">
+            {(field) => {
+              const preview = previewSchedule(
+                { ...form.state.values, treatmentIds: field.state.value },
+                choices,
+              );
+              const noted = treatmentKind === "failed" || treatmentKind === "empty";
+              return (
+                <TreatmentChecklist
+                  id={`${baseId}-treatments`}
+                  rows={treatmentRows(field.state.value, choices)}
+                  checkedIds={field.state.value}
+                  kind={treatmentKind}
+                  hasKept={choices.keptTreatments.length > 0}
+                  totalMinutes={preview.totalMinutes}
+                  disabled={saving || locked}
+                  error={firstError(field.state.meta.errors)}
+                  noteId={noted ? treatmentNoteId : undefined}
+                  note={
+                    noted && (
+                      <ChoiceNote
+                        id={treatmentNoteId}
+                        kind={treatmentKind}
+                        subject="시술"
+                        to="/treatments"
+                        toLabel="시술 화면으로 이동"
+                        disabled={saving}
+                        onRetry={() => void treatmentsQuery.refetch()}
+                        onNavigate={onClose}
+                      />
+                    )
+                  }
+                  onToggle={(row: TreatmentRow, checked: boolean) => {
+                    const id = String(row.id);
+                    if (
+                      checked &&
+                      row.kind === "listed" &&
+                      row.name !== null &&
+                      row.duration !== null
+                    ) {
+                      const seen = { id: row.id, name: row.name, duration: row.duration };
+                      setSeenTreatments((current) => [
+                        ...current.filter((item) => item.id !== row.id),
+                        seen,
+                      ]);
+                    }
+                    field.handleChange((current) =>
+                      checked
+                        ? [...current.filter((value) => value !== id), id]
+                        : current.filter((value) => value !== id),
+                    );
+                  }}
+                />
+              );
+            }}
+          </form.Field>
+
+          <div {...stylex.props(styles.dateTime)}>
+            <form.Field name="date">
+              {(field) => (
+                <Field label="날짜" error={firstError(field.state.meta.errors)} required>
+                  <Input
+                    type="date"
+                    name={field.name}
+                    min={`${minYear}-01-01`}
+                    max={`${maxYear}-12-31`}
+                    value={field.state.value}
+                    readOnly={saving || locked}
+                    onChange={(event) => field.handleChange(event.target.value)}
                   />
-                )
-              }
-              onToggle={(row: TreatmentRow, checked: boolean) => {
-                const id = String(row.id);
-                if (
-                  checked &&
-                  row.kind === "listed" &&
-                  row.name !== null &&
-                  row.duration !== null
-                ) {
-                  const seen = { id: row.id, name: row.name, duration: row.duration };
-                  setSeenTreatments((current) => [
-                    ...current.filter((item) => item.id !== row.id),
-                    seen,
-                  ]);
-                }
-                field.handleChange((current) =>
-                  checked
-                    ? [...current.filter((value) => value !== id), id]
-                    : current.filter((value) => value !== id),
-                );
-              }}
-            />
-          );
-        }}
-      </form.Field>
+                </Field>
+              )}
+            </form.Field>
+            <form.Field name="startTime">
+              {(field) => (
+                <Field
+                  label="시작 시각"
+                  description="분 단위로 입력해요."
+                  error={firstError(field.state.meta.errors)}
+                  required
+                >
+                  <Input
+                    type="time"
+                    name={field.name}
+                    step={60}
+                    value={field.state.value}
+                    readOnly={saving || locked}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                  />
+                </Field>
+              )}
+            </form.Field>
+          </div>
 
-      <div {...stylex.props(styles.dateTime)}>
-        <form.Field name="date">
-          {(field) => (
-            <Field label="날짜" error={firstError(field.state.meta.errors)} required>
-              <Input
-                type="date"
-                name={field.name}
-                min={`${minYear}-01-01`}
-                max={`${maxYear}-12-31`}
-                value={field.state.value}
-                readOnly={saving || locked}
-                onChange={(event) => field.handleChange(event.target.value)}
+          <form.Subscribe selector={(state) => state.values}>
+            {(values) => (
+              <EndPreview
+                preview={previewSchedule(values, choices)}
+                keptIds={choices.keptTreatments.map((item) => item.id)}
+                editing={kept !== null}
               />
-            </Field>
-          )}
-        </form.Field>
-        <form.Field name="startTime">
-          {(field) => (
-            <Field
-              label="시작 시각"
-              description="분 단위로 입력해요."
-              error={firstError(field.state.meta.errors)}
-              required
-            >
-              <Input
-                type="time"
-                name={field.name}
-                step={60}
-                value={field.state.value}
-                readOnly={saving || locked}
-                onChange={(event) => field.handleChange(event.target.value)}
-              />
-            </Field>
-          )}
-        </form.Field>
-      </div>
-
-      <form.Subscribe selector={(state) => state.values}>
-        {(values) => (
-          <EndPreview
-            preview={previewSchedule(values, choices)}
-            keptIds={choices.keptTreatments.map((item) => item.id)}
-            editing={kept !== null}
-          />
-        )}
-      </form.Subscribe>
-    </ReservationSheetFrame>
+            )}
+          </form.Subscribe>
+        </DialogLayout.Body>
+        <DialogLayout.Footer>
+          <DialogLayout.Notice notice={notice} />
+          <DialogLayout.Actions>
+            <DialogLayout.Action>
+              <Button ref={dismissRef} variant="secondary" disabled={saving} onClick={handleClose}>
+                닫기
+              </Button>
+            </DialogLayout.Action>
+            <DialogLayout.Action>
+              <Button type="submit" loading={saving} disabled={locked}>
+                {saving ? "저장 중" : submitLabel}
+              </Button>
+            </DialogLayout.Action>
+          </DialogLayout.Actions>
+          <DialogLayout.Footnote>
+            같은 시간에 겹치는 예약도 저장돼요(중복 검사 미지원).
+          </DialogLayout.Footnote>
+        </DialogLayout.Footer>
+      </DialogLayout.Form>
+    </DialogLayout.Root>
   );
 }
 

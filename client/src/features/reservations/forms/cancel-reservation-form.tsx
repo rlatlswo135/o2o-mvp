@@ -19,7 +19,7 @@ import type { CancelInput } from "../reservations.schema.ts";
 import { cancelReservation, reservationMutationKeys } from "../reservations.api.ts";
 import { cancelInputSchema } from "../reservations.schema.ts";
 import { formatDay, formatMinutes, formatMoment, formatMonthDay } from "../reservations.util.ts";
-import { ReservationSheetFrame } from "./reservation-sheet-frame.tsx";
+import { DialogLayout } from "./dialog-layout.tsx";
 
 export type CancelReservationFormProps = {
   reservation: Reservation;
@@ -138,83 +138,100 @@ export function CancelReservationForm({
   const { customer, treatments, startAt, endAt } = reservation;
   const totalMinutes = treatments.reduce((sum, treatment) => sum + treatment.duration, 0);
 
+  const handleClose = () => {
+    if (!saving) onClose();
+  };
+
   return (
-    <ReservationSheetFrame
-      dismissRef={dismissRef}
-      title="예약 취소"
-      closeLabel="취소 닫기"
-      dismissLabel="돌아가기"
-      saving={saving}
-      notice={notice}
-      footnote="취소해도 예약 내용은 기록으로 남아요. 취소한 예약은 되돌릴 수 없어요."
-      submit={
-        <Button type="submit" variant="danger" loading={saving} disabled={stale}>
-          {saving ? "취소하는 중" : "예약 취소"}
-        </Button>
-      }
-      onSubmit={handleSubmit}
-      onClose={onClose}
-    >
-      <div {...stylex.props(styles.summary)}>
-        <p {...stylex.props(styles.summaryWho)}>
-          {customer.name} · {formatPhone(customer.phone)}
-        </p>
-        <p {...stylex.props(styles.summaryWhen)}>
-          <span {...stylex.props(styles.nowrap)}>
-            {formatDay(startAt)} {kst(startAt).time()}
-          </span>{" "}
-          –{" "}
-          <span {...stylex.props(styles.nowrap)}>
-            {kst(startAt).isSameDay(kst(endAt))
-              ? kst(endAt).time()
-              : `${formatDay(endAt, kst(startAt).year)} ${kst(endAt).time()}`}
-          </span>
-        </p>
-        {treatments.length === 1 ? (
-          treatments.map((treatment) => (
-            <p key={treatment.id} {...stylex.props(styles.summaryTreatment)}>
-              {treatment.name} ·{" "}
-              <span {...stylex.props(styles.nowrap)}>{formatMinutes(treatment.duration)}</span>
+    <DialogLayout.Root>
+      <DialogLayout.Header>
+        <DialogLayout.Title>예약 취소</DialogLayout.Title>
+        <DialogLayout.CloseButton aria-label="취소 닫기" disabled={saving} onClick={handleClose} />
+      </DialogLayout.Header>
+      <DialogLayout.Form noValidate aria-busy={saving || undefined} onSubmit={handleSubmit}>
+        <DialogLayout.Body>
+          <div {...stylex.props(styles.summary)}>
+            <p {...stylex.props(styles.summaryWho)}>
+              {customer.name} · {formatPhone(customer.phone)}
             </p>
-          ))
-        ) : (
-          <>
-            <ul {...stylex.props(styles.treatments)}>
-              {treatments.map((treatment) => (
-                <li key={treatment.id}>
+            <p {...stylex.props(styles.summaryWhen)}>
+              <span {...stylex.props(styles.nowrap)}>
+                {formatDay(startAt)} {kst(startAt).time()}
+              </span>{" "}
+              –{" "}
+              <span {...stylex.props(styles.nowrap)}>
+                {kst(startAt).isSameDay(kst(endAt))
+                  ? kst(endAt).time()
+                  : `${formatDay(endAt, kst(startAt).year)} ${kst(endAt).time()}`}
+              </span>
+            </p>
+            {treatments.length === 1 ? (
+              treatments.map((treatment) => (
+                <p key={treatment.id} {...stylex.props(styles.summaryTreatment)}>
                   {treatment.name} ·{" "}
                   <span {...stylex.props(styles.nowrap)}>{formatMinutes(treatment.duration)}</span>
-                </li>
-              ))}
-            </ul>
-            <p {...stylex.props(styles.summaryTreatment)}>
-              시술 {treatments.length}개 · 총 {formatMinutes(totalMinutes)}
-            </p>
-          </>
-        )}
-      </div>
+                </p>
+              ))
+            ) : (
+              <>
+                <ul {...stylex.props(styles.treatments)}>
+                  {treatments.map((treatment) => (
+                    <li key={treatment.id}>
+                      {treatment.name} ·{" "}
+                      <span {...stylex.props(styles.nowrap)}>
+                        {formatMinutes(treatment.duration)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p {...stylex.props(styles.summaryTreatment)}>
+                  시술 {treatments.length}개 · 총 {formatMinutes(totalMinutes)}
+                </p>
+              </>
+            )}
+          </div>
 
-      <form.Field name="reason">
-        {(field) => (
-          <Field
-            label="취소 사유 (선택)"
-            description="입력하면 '취소 포함' 목록에서 확인할 수 있어요."
-            error={firstError(field.state.meta.errors)}
-          >
-            <Textarea
-              ref={reasonRef}
-              name={field.name}
-              rows={3}
-              maxLength={200}
-              value={field.state.value}
-              readOnly={saving}
-              disabled={stale}
-              onChange={(event) => field.handleChange(event.target.value)}
-            />
-          </Field>
-        )}
-      </form.Field>
-    </ReservationSheetFrame>
+          <form.Field name="reason">
+            {(field) => (
+              <Field
+                label="취소 사유 (선택)"
+                description="입력하면 '취소 포함' 목록에서 확인할 수 있어요."
+                error={firstError(field.state.meta.errors)}
+              >
+                <Textarea
+                  ref={reasonRef}
+                  name={field.name}
+                  rows={3}
+                  maxLength={200}
+                  value={field.state.value}
+                  readOnly={saving}
+                  disabled={stale}
+                  onChange={(event) => field.handleChange(event.target.value)}
+                />
+              </Field>
+            )}
+          </form.Field>
+        </DialogLayout.Body>
+        <DialogLayout.Footer>
+          <DialogLayout.Notice notice={notice} />
+          <DialogLayout.Actions>
+            <DialogLayout.Action>
+              <Button ref={dismissRef} variant="secondary" disabled={saving} onClick={handleClose}>
+                돌아가기
+              </Button>
+            </DialogLayout.Action>
+            <DialogLayout.Action>
+              <Button type="submit" variant="danger" loading={saving} disabled={stale}>
+                {saving ? "취소하는 중" : "예약 취소"}
+              </Button>
+            </DialogLayout.Action>
+          </DialogLayout.Actions>
+          <DialogLayout.Footnote>
+            취소해도 예약 내용은 기록으로 남아요. 취소한 예약은 되돌릴 수 없어요.
+          </DialogLayout.Footnote>
+        </DialogLayout.Footer>
+      </DialogLayout.Form>
+    </DialogLayout.Root>
   );
 }
 
