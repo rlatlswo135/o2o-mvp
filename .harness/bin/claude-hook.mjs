@@ -29,7 +29,7 @@ function outputText(value) {
 
 async function retry(operation, attempts = 40) {
   for (let attempt = 1; ; attempt++) {
-    try { return operation(); }
+    try { return await operation(); }
     catch (error) { if (error.code !== 'C2H_LOCK_BUSY' || attempt >= attempts) throw error; await sleep(50); }
   }
 }
@@ -124,10 +124,19 @@ async function main() {
   const role = process.env.C2H_ROLE ?? 'executor';
   let root; try { root = fs.realpathSync(process.env.C2H_PROJECT ?? input.cwd); } catch { return; }
   try {
-    if (event === 'snapshot' || event === 'settle') await roleHook(root, role, event, input);
+    if (event === 'snapshot') await retry(() => roleHook(root, role, event, input), 200);
+    else if (event === 'settle') await roleHook(root, role, event, input);
     else if (event === 'waiter') await waiterHook(root, role, input);
+    else if (event === 'adhd') {
+      // SessionStart stdout becomes context: the i-have-adhd ruleset, re-sent after compaction like the plugin's own hook.
+      const { adhdRules } = await import('./launch.mjs');
+      const rules = adhdRules();
+      if (rules) process.stdout.write(`ADHD MODE ACTIVE. "stop adhd mode" turns it off for this session.\n\n${rules}\n`);
+    }
     else if (event === 'statusline') process.stdout.write(statusLine(root, role, input, Date.now()) + '\n');
-    else await recordEvent(root, role, event, input, at);
+    // Several roles start at once and share one protocol lock. A busy lock is waited out (up to ~10s) instead of
+    // blocking the prompt: a blocked launch prompt leaves the role without its waiter, deaf to every request.
+    else await retry(() => recordEvent(root, role, event, input, at), 200);
   } catch (error) {
     process.stderr.write(`c2h hook ${event}: ${error.message}\n`);
     if (['pre', 'post', 'submit'].includes(event)) process.stdout.write(JSON.stringify(event === 'pre'

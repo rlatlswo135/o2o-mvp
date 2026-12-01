@@ -7,8 +7,6 @@ import { createReadOnlyTools, type ExtensionAPI, type ExtensionContext } from "@
 
 type Design = { file: string; hash: string; preview: string; preview_hash: string };
 type DesignState = { direction?: { story_hash: string; choice: string; note: string }; ready?: { story_hash: string; design: Design; needs_planning?: boolean }; stale?: boolean };
-type Verification = { file: string; hash: string; story_hash: string; tests: Record<string, string>; browser?: boolean };
-type QaState = { ready: Verification | null };
 type Quality = { request: { id: string; story: string; checks?: string[]; check_requests?: Record<string, string>; baseline: string; fingerprint?: string; recheck_of?: string }; checks: string[]; pending: string[]; recovery?: string; response?: { id: string } };
 type RefactorTask = { id: string; phase: "proposed" | "approved" | "executing" | "reviewing" | "reviewed" | "fixing" | "verified" | "done"; proposal: string; proposal_hash: string; baseline: string; fingerprint: string; prompt_hash: string | null; review_required?: boolean; delivery_id?: string; round?: number; report?: string; report_hash?: string; verified_baseline?: string; reviews?: { report: string; hash: string }[]; fix_note?: string; updated: string };
 type Workflow = { domain: 'story' | 'refactor'; phase: string | null; participants: string[]; pending: string[]; code: string };
@@ -16,8 +14,21 @@ type State = { workflow?: Workflow; task?: RefactorTask; refactor?: { id: string
 type Work = { key: string; id: string; kind: string; stage: string; story?: string | null; revision?: string; status: string; reason?: string };
 type WorkView = State & { work?: Work | null; obligations?: Work[] };
 type NextWork = { none: true; action?: string; note?: string } | (Work & { none?: false; prompt: string; delivery: { token: string } });
-const cli = <T = { id: string }>(root: string, ...args: string[]): T => JSON.parse(execFileSync(process.execPath,
-  [path.join(root, ".harness/bin/c2h.mjs"), ...args], { cwd: root, encoding: "utf8", timeout: 30000, maxBuffer: 1024 * 1024 }));
+// stderr is captured, never inherited: a failed command must not print over the Pi TUI. Another role holding the one
+// project lock for a few dozen ms is routine with every pane polling, so a busy lock is retried briefly (as claude-hook does).
+const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+function cli<T = { id: string }>(root: string, ...args: string[]): T {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return JSON.parse(execFileSync(process.execPath, [path.join(root, ".harness/bin/c2h.mjs"), ...args],
+        { cwd: root, encoding: "utf8", timeout: 30000, maxBuffer: 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] }));
+    } catch (error) {
+      const stderr = String((error as { stderr?: unknown }).stderr ?? "");
+      if (stderr.includes("Protocol lock busy") && attempt < 40) { pause(50); continue; }
+      throw stderr.trim() ? new Error(stderr.trim().replace(/^Error: /, "")) : error;
+    }
+  }
+}
 const hash = (file: string) => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 const REQUEST_ID = { type: "string", pattern: "^\\d{8}T\\d{12}Z-[a-f0-9]{12}$" } as const;
 // Same rule as the runtime story ID; models sometimes pass the story title or scope text instead.
@@ -53,15 +64,6 @@ function storyFile(root: string, story: string) {
   const file = path.join(root, ".harness/stories", story, "story.md");
   if (fs.realpathSync(file) !== file) throw new Error("Symlinked story not allowed.");
   return file;
-}
-
-function qaHash(message: NonNullable<State["message"]> | undefined) {
-  if (message?.kind !== "message" || message.sender !== "planner") return;
-  let request: { type?: unknown; story_hash?: unknown } | null;
-  try { request = JSON.parse(message.message ?? ""); } catch { return; }
-  if (request?.type !== "c2h_qa_request") return;
-  if (typeof request.story_hash !== "string" || !/^[a-f0-9]{64}$/.test(request.story_hash)) throw new Error("Invalid QA request story hash.");
-  return request.story_hash;
 }
 
 function planningFeedback(message: NonNullable<State["message"]>) {
@@ -152,16 +154,15 @@ export default function (pi: ExtensionAPI) {
     const { root, state, revision } = planningScope(story, ctx, "planner");
     if (state.action !== "plan" || state.story !== story) throw new Error("Plan review requires the current planning story.");
     const design = cli<DesignState>(root, "design-status", story).ready;
-    const verification = cli<QaState>(root, "qa-status", story).ready;
     const team = cli<{ roles: string[]; selected?: string[] }>(root, "roles", story);
-    return { root, state, scope: JSON.stringify({ revision, design, verification, roles: team.selected ?? team.roles }) };
+    return { root, state, scope: JSON.stringify({ revision, design, roles: team.selected ?? team.roles }) };
   }
   function savedPlanReview(ctx: ExtensionContext, scope: ReturnType<typeof planReviewScope>, story: string) {
     const entry = ctx.sessionManager.getBranch().filter(entry => entry.type === "custom" && entry.customType === "c2h-plan-review").at(-1);
     const data = entry?.type === "custom" ? entry.data as PlanReview : undefined;
     return data?.root === scope.root && data.story === story && data.scope === scope.scope && typeof data.report === "string" && data.report.trim() ? data : undefined;
   }
-  const reviewInstructions = () => `검토는 조언이며 구현 승인이 아니다. 지적을 story.md에 반영하고, 사용자만 정할 결정은 묻는다. 초안·디자인·QA 계약이 바뀌면 c2h_plan_review(story)로 다시 검토한다. 현재 초안 검토가 끝나면 c2h_plan_review(story, response="지적별 반영·보류 이유와 남은 위험")를 호출한다. ${feedbackPending ? "디자인 피드백 왕복이므로 c2h_plan_next를 호출하지 않고 자동 반환을 기다린다." : "그 뒤 범위·남은 위험을 설명하고 c2h_plan_next를 호출한다."} 새 요구나 범위 확대를 검토자 제안만으로 추가하지 않는다.`;
+  const reviewInstructions = () => `검토는 조언이며 구현 승인이 아니다. 지적을 story.md에 반영하고, 사용자만 정할 결정은 묻는다. 초안·디자인이 바뀌면 c2h_plan_review(story)로 다시 검토한다. 현재 초안 검토가 끝나면 c2h_plan_review(story, response="지적별 반영·보류 이유와 남은 위험")를 호출한다. ${feedbackPending ? "디자인 피드백 왕복이므로 c2h_plan_next를 호출하지 않고 자동 반환을 기다린다." : "그 뒤 범위·남은 위험을 설명하고 c2h_plan_next를 호출한다."} 새 요구나 범위 확대를 검토자 제안만으로 추가하지 않는다.`;
   async function planReview(story: string, ctx: ExtensionContext, signal?: AbortSignal, response?: string) {
     const scope = planReviewScope(story, ctx), saved = savedPlanReview(ctx, scope, story);
     if (signal?.aborted || ctx.signal?.aborted) return result("cancel");
@@ -241,26 +242,20 @@ export default function (pi: ExtensionAPI) {
     if (pendingReview) return pendingReview;
     const file = storyFile(root, story), before = hash(file);
     const designState = cli<DesignState>(root, "design-status", story), acceptedDesign = designState.ready;
-    const verification = cli<QaState>(root, "qa-status", story);
     const team = cli<{ roles: string[]; selected?: string[] }>(root, "roles", story), roles = team.roles, selectedRoles = team.selected ?? roles;
     const { title, choices, missing } = cli<{ title: string; choices: { action: string; target?: string; label: string; next?: string }[]; missing?: string }>(root, "plan-options", story);
     if (missing) throw new Error(missing);
     const selected = await questionSelect(ctx, title, choices.map(choice => choice.label), { signal });
     const choice = signal?.aborted ? undefined : choices.find(choice => choice.label === selected);
-    if (choice?.action === "skip_qa" && choice.next) return result("skip_qa", choice.next);
     if (!choice?.target) return result(choice?.action ?? "cancel");
     if (hash(file) !== before) throw new Error("Story changed while choosing; show the new scope and ask again.");
-    if (JSON.stringify(cli<DesignState>(root, "design-status", story)) !== JSON.stringify(designState) || JSON.stringify(cli<QaState>(root, "qa-status", story)) !== JSON.stringify(verification)) throw new Error("Design or QA contract changed while choosing; ask again.");
+    if (JSON.stringify(cli<DesignState>(root, "design-status", story)) !== JSON.stringify(designState)) throw new Error("Design changed while choosing; ask again.");
     const latest = cli<State>(root, "resume", "planner");
     if (latest.action === "blocked" || latest.busy) throw new Error(`c2h: ${JSON.stringify(latest)}`);
     if (JSON.stringify(latest) !== JSON.stringify(current)) throw new Error("Planning state changed while choosing; ask again.");
     const afterTeam = cli<{ roles: string[]; selected?: string[] }>(root, "roles", story);
     if (!afterTeam.roles.includes(choice.target)) throw new Error("Recipient is no longer running; no handoff saved.");
     if (JSON.stringify(afterTeam.selected ?? afterTeam.roles) !== JSON.stringify(selectedRoles)) throw new Error("Selected roles changed while choosing; ask again.");
-    if (choice.action === "qa") {
-      const sent = cli(root, "send", "--from", "planner", "--to", "qa", "--story", story, "--message", JSON.stringify({ type: "c2h_qa_request", story_hash: before }));
-      return result("qa", `QA 검증 계약 요청 저장: ${sent.id}. 사용자의 가치·허용 불가 실패·정답 기준·경계·비운영 환경을 확인하고 독립 인수 테스트를 준비한다. 구현 승인은 아님.`);
-    }
     if (choice.action === "design") {
       const sent = cli(root, "send", "--from", "planner", "--to", "designer", "--story", story,
         "--message", JSON.stringify({ type: "c2h_design_request", story_hash: before,
@@ -270,68 +265,19 @@ export default function (pi: ExtensionAPI) {
     if (JSON.stringify(cli<DesignState>(root, "design-status", story).ready) !== JSON.stringify(acceptedDesign)) throw new Error("Design changed while choosing; ask again.");
     const designArgs = acceptedDesign ? ["--design", acceptedDesign.design.file, "--preview", acceptedDesign.design.preview,
       "--design-hash", acceptedDesign.design.hash, "--preview-hash", acceptedDesign.design.preview_hash] : [];
-    if (JSON.stringify(cli<QaState>(root, "qa-status", story)) !== JSON.stringify(verification)) throw new Error("QA contract changed while choosing; ask again.");
-    const sent = cli(root, "handoff", story, "--approved", "--story-hash", before, ...designArgs, ...(verification.ready ? ["--qa-hash", verification.ready.hash] : []));
+    const sent = cli(root, "handoff", story, "--approved", "--story-hash", before, ...designArgs);
     pi.appendEntry("c2h-context", { key: `planned:${story}` });
     return result("handoff", `승인된 스토리 인계 저장: ${sent.id}. 수신·착수는 실행자의 ack/체크포인트로 확인한다. 저장만으로 구현 완료나 수신을 주장하지 않는다.`);
   }
 
   pi.registerTool({
-    name: "c2h_qa_interview", label: "QA — 가치·위험 확인",
-    description: "QA planning only: ask user for values, unacceptable failures, independent oracle, boundaries and nonproduction environment. Saves answers, never implementation approval.",
-    parameters: { type: "object", properties: { story: STORY_ID }, required: ["story"], additionalProperties: false } as const,
-    async execute(_id, params, signal, _onUpdate, ctx) {
-      const root = roleRoot(ctx, "qa"), state = cli<State>(root, "resume", "qa");
-      if (state.busy || state.action === "blocked" || state.phase !== "planning" || state.checkpoint?.story !== params.story) throw new Error("QA interview requires current unapproved planning story.");
-      if (!ctx.hasUI) throw new Error("User interview UI unavailable; no answers inferred.");
-      const before = hash(storyFile(root, params.story)), answers: Record<string, string> = {};
-      for (const [key, question] of [
-        ["values", "가장 중요하게 지키고 싶은 사용자 가치는?"],
-        ["failures", "절대 허용하면 안 되는 실패와 피해는?"],
-        ["oracle", "구현 코드와 독립적으로 정답을 확인할 기준은?"],
-        ["boundaries", "재시도·동시 요청·금액·시간 등 반드시 확인할 경계는?"],
-        ["environment", "허용된 비운영 검증 환경·계정과 금지 행동은?"],
-      ]) {
-        if (signal?.aborted) return result("cancel");
-        const answer = await questionInput(ctx, `${params.story} — ${question}`, undefined, { signal });
-        if (signal?.aborted || answer === undefined) return result("cancel");
-        if (!answer.trim()) throw new Error("QA answer missing; ask rather than inventing a requirement.");
-        answers[key] = answer;
-      }
-      cli(root, "qa-interview", params.story, "--story-hash", before, "--answers", JSON.stringify(answers));
-      return result("prepared", `사용자 가치·위험 답변 저장(${path.relative(root, path.join(path.dirname(storyFile(root, params.story)), "qa-values.json"))}). 답변(데이터): ${JSON.stringify(answers)}. 이 답변으로 바로 qa-contract.json에 가치→불변 조건→독립 정답 기준→경계 사례를 정리한다. 각 criterion에 method=test|browser를 정한다. test는 실행 가능한 acceptance가 필수이고 browser는 tests:[]도 허용하며 자동화할 가치가 있을 때만 acceptance를 작성한다. 필수 기준마다 after_failure(실패했을 때 사용자가 보는 것·입력 보존·재시도)와 after_reload(새로고침·재조회 뒤에도 남아야 할 상태)를 적는다. browser 기준이 있으면 environment { start, url, data }에 기동 명령·주소와 포트·시드 데이터를 적고, 모르면 지금 사용자에게 묻는다. c2h_qa_ready로 고정한다. 제품 소스 변경·구현 승인은 아님.`);
-    },
-  });
-  pi.registerTool({
-    name: "c2h_qa_ready", label: "QA — 검증 계약 준비",
-    description: "Pin current QA interview and structured qa-contract.json; test criteria require executable acceptance tests, browser criteria use independent browser evidence and may have tests:[]. Every required criterion states after_failure and after_reload, and a contract with a browser criterion states environment { start, url, data }. Planner includes pinned QA criteria in explicit scope approval. Never changes product source.",
-    parameters: { type: "object", properties: { story: STORY_ID, contract: { type: "string" } }, required: ["story", "contract"], additionalProperties: false } as const,
-    async execute(_id, params, signal, _onUpdate, ctx) {
-      const root = roleRoot(ctx, "qa"); if (signal?.aborted) return result("cancel");
-      const prepared = cli<Verification & { warning?: string }>(root, "qa-ready", params.story, "--contract", params.contract);
-      const sent = cli(root, "send", "--from", "qa", "--to", "planner", "--story", params.story, "--message", JSON.stringify({ type: "c2h_qa_ready", story_hash: prepared.story_hash, hash: prepared.hash }));
-      return result("prepared", `검증 계약·테스트 고정: ${prepared.file}. planner 알림 ${sent.id}. 계약 내용을 설명하고 planner에서 스토리·검증 기준의 구현 승인을 받는다. QA 준비는 구현 승인이 아님.${prepared.warning ? ` 경고: ${prepared.warning}` : ""}`);
-    },
-  });
-  pi.registerTool({
     name: "c2h_verify_workspace", label: "QA — 독립 검증 공간",
-    description: "Prepare an independent copied product tree for the frozen QA request without Git/dependency links. QA may build/start servers and run tests inside this copy using only approved nonproduction accounts/data; this is not an OS sandbox.",
+    description: "Prepare an independent copied product tree for the frozen QA request without Git/dependency links. QA may build/start servers and run the story's completion-condition scenarios inside this copy using only approved nonproduction accounts/data; this is not an OS sandbox.",
     parameters: { type: "object", properties: { requestId: { type: "string" } }, required: ["requestId"], additionalProperties: false } as const,
     async execute(_id, params, signal, _onUpdate, ctx) {
       const root = roleRoot(ctx, "qa"); if (signal?.aborted) return result("cancel");
-      const workspace = cli<{ product: string; tests: string[]; limitation: string }>(root, "verification-workspace", params.requestId);
-      return result("prepared", `독립 검증 제품 복사본: ${workspace.product}. C2H_SUBJECT를 이 경로로 지정한다. QA 전용 복사본에서 허용된 build/start·고정 테스트·브라우저 시나리오를 실행한다. 승인된 비운영 데이터만 사용하며 source tree는 수정하지 않는다. 테스트: ${JSON.stringify(workspace.tests)}. ${workspace.limitation}`);
-    },
-  });
-
-  pi.registerTool({
-    name: "c2h_qa_result", label: "QA — 기준별 실행 증거",
-    description: "Record pass/fail/blocked for one pinned test or browser criterion with actual Markdown evidence on the frozen request. Browser evidence distinguishes screenshot/snapshot from URL, viewport and network traffic. Not release approval; never claim unexecuted checks.",
-    parameters: { type: "object", properties: { requestId: { type: "string" }, criterion: { type: "string" }, outcome: { type: "string", enum: ["pass", "fail", "blocked"] }, evidence: { type: "string" } }, required: ["requestId", "criterion", "outcome", "evidence"], additionalProperties: false } as const,
-    async execute(_id, params, signal, _onUpdate, ctx) {
-      const root = roleRoot(ctx, "qa"); if (signal?.aborted) return result("cancel");
-      cli(root, "qa-result", params.requestId, "--criterion", params.criterion, "--outcome", params.outcome, "--evidence", params.evidence);
-      return result("recorded", "기준별 결과·실행 증거 저장. 필수 기준 누락·FAIL·blocked는 PASS나 완료가 아니다.");
+      const workspace = cli<{ product: string; limitation: string }>(root, "verification-workspace", params.requestId);
+      return result("prepared", `독립 검증 제품 복사본: ${workspace.product}. C2H_SUBJECT를 이 경로로 지정한다. QA 전용 복사본에서 허용된 build/start와 story.md 완료 조건의 브라우저 시나리오를 실행한다. 승인된 비운영 데이터만 사용하며 source tree는 수정하지 않는다. ${workspace.limitation}`);
     },
   });
 
@@ -426,32 +372,24 @@ export default function (pi: ExtensionAPI) {
     if (!ready || ready.story_hash !== revision) throw new Error("Design/preview not ready for this story revision.");
     needsPlanning ||= ready.needs_planning === true;
     const team = cli<{ roles: string[]; selected?: string[] }>(root, "roles", story), roles = team.roles, selectedRoles = team.selected ?? roles;
-    const verification = cli<QaState>(root, "qa-status", story), rounds = feedbackRounds(root, story);
-    const qaRequired = selectedRoles.includes("qa") || Boolean(verification.ready);
-    const browserReady = verification.ready?.browser === true;
-    const qaLive = roles.includes("qa");
+    const rounds = feedbackRounds(root, story);
     const refactor = cli<State>(root, "resume", "designer").refactor ?? null;
-    const qaPreparing = qaRequired && !verification.ready && (fs.existsSync(path.join(path.dirname(storyFile(root, story)), "qa-values.json")) ||
-      cli<NonNullable<State["message"]>[]>(root, "inbox", "qa").some(message => message.story === story && qaHash(message)));
     const planning = () => {
       const sent = cli(root, "send", "--from", "designer", "--to", "planner", "--story", story, "--message", JSON.stringify({ type: "c2h_plan_feedback", story_hash: revision, design: ready.design,
         message: "design.md의 '남은 결정'에 적힌 요구사항·범위 질문을 검토해 story.md에 반영한다. 사용자 결정이 필요한 것만 사용자에게 묻는다. 구현 승인 아님." }));
       return result("planning", `요구사항 재검토 자동 인계: ${sent.id} (${rounds + 1}/${MAX_FEEDBACK_ROUNDS}회차). 플래너가 반영하면 같은 디자인 방향으로 이 pane에 다시 요청이 온다.`);
     };
-    const qaReady = !qaRequired || browserReady && qaLive && !qaPreparing;
     const handoff = () => {
-      if (qaRequired && (!browserReady || !qaLive)) throw new Error("Design handoff requires a pinned required browser QA criterion and a live QA role.");
       const sent = cli(root, "handoff", story, "--approved", "--from", "designer", "--story-hash", revision, "--design", ready.design.file,
-        "--preview", ready.design.preview, "--design-hash", ready.design.hash, "--preview-hash", ready.design.preview_hash,
-        ...(verification.ready ? ["--qa-hash", verification.ready.hash] : []));
+        "--preview", ready.design.preview, "--design-hash", ready.design.hash, "--preview-hash", ready.design.preview_hash);
       return result("handoff", `스토리·디자인·미리보기 자동 인계: ${sent.id}. 실행자는 고정된 문서·시안을 읽고 동일 범위만 구현한다. 저장만으로 착수를 주장하지 않는다.`);
     };
     if (needsPlanning && roles.includes("planner") && rounds < MAX_FEEDBACK_ROUNDS) return planning();
-    if (!needsPlanning && roles.includes("executor") && qaReady && !refactor) return handoff();
-    const reason = needsPlanning ? (roles.includes("planner") ? `플래너 재검토 ${rounds}회 반복 — 직접 결정 필요` : "플래너 미실행") : [qaRequired && (qaPreparing || !browserReady) ? "필수 browser QA 검증 계약 준비 중" : "", qaRequired && !qaLive ? "QA 역할 미실행" : "", refactor ? `독립 리팩터링 ${refactor.id} 진행 중 — 끝난 뒤 실행자 인계` : ""].filter(Boolean).join(" · ") || "실행자 미실행";
+    if (!needsPlanning && roles.includes("executor") && !refactor) return handoff();
+    const reason = needsPlanning ? (roles.includes("planner") ? `플래너 재검토 ${rounds}회 반복 — 직접 결정 필요` : "플래너 미실행") : refactor ? `독립 리팩터링 ${refactor.id} 진행 중 — 끝난 뒤 실행자 인계` : "실행자 미실행";
     if (!ctx.hasUI) throw new Error(`Automatic design handoff stopped (${reason}); selection UI unavailable.`);
     const choices = [
-      ...(!needsPlanning && !refactor && qaReady && roles.includes("executor") ? [{ action: "handoff", target: "executor", label: qaRequired ? "스토리·디자인·browser QA 확인 — 구현 승인·실행자에게 넘기기" : "스토리·디자인 승인 — 브라우저 검증 executor 담당·실행자에게 넘기기" }] : []),
+      ...(!needsPlanning && !refactor && roles.includes("executor") ? [{ action: "handoff", target: "executor", label: "스토리·디자인 승인 — 구현 승인·실행자에게 넘기기" }] : []),
       ...(roles.includes("planner") ? [{ action: "planning", target: "planner", label: "요구사항 재검토·플래너에게 보내기" }] : []),
       { action: "refine", target: undefined, label: "디자인 보강하기" },
       { action: "discuss", target: undefined, label: "Chat about this — 디자인 논의하기" },
@@ -462,17 +400,15 @@ export default function (pi: ExtensionAPI) {
     const after = planningScope(story, ctx, "designer");
     if (after.revision !== revision || JSON.stringify(cli<DesignState>(root, "design-status", story).ready) !== JSON.stringify(ready)) throw new Error("Design scope changed while choosing; present it and ask again.");
     if (!cli<{ roles: string[] }>(root, "roles").roles.includes(choice.target)) throw new Error("Recipient is no longer running; no handoff saved.");
-    if (JSON.stringify(cli<QaState>(root, "qa-status", story)) !== JSON.stringify(verification)) throw new Error("QA contract changed while choosing; ask again.");
     const afterTeam = cli<{ roles: string[]; selected?: string[] }>(root, "roles", story);
     if (JSON.stringify(afterTeam.selected ?? afterTeam.roles) !== JSON.stringify(selectedRoles)) throw new Error("Selected roles changed while choosing; ask again.");
-    if (choice.action === "handoff" && qaRequired && (!browserReady || !afterTeam.roles.includes("qa"))) throw new Error("Design handoff requires a pinned required browser QA criterion and a live QA role.");
     if (JSON.stringify(cli<State>(root, "resume", "designer").refactor ?? null) !== JSON.stringify(refactor)) throw new Error("Refactor state changed while choosing; ask again.");
     return choice.action === "planning" ? planning() : handoff();
   }
 
   pi.registerTool({
     name: "c2h_design_next", label: "디자인 완료 — 자동 인계",
-    description: "After the user's direction choice, save one design.md and one preview.html (edit in place, no numbered versions) and call this. needsPlanning=true preserves precedence and sends requirement questions to the planner. Selected QA or an existing contract requires a pinned required browser criterion and live QA; no menu choice bypasses it. With no QA selected, executor owns planned browser verification (not independent QA PASS). Then the exact story+design+preview+QA scope goes to the executor. Set needsPlanning=true only when the story's scope or acceptance criteria must change; interaction details within decided behaviour are design decisions: put your recommendation in design.md and keep needsPlanning=false.",
+    description: "After the user's direction choice, save one design.md and one preview.html (edit in place, no numbered versions) and call this. needsPlanning=true preserves precedence and sends requirement questions to the planner. Then the exact story+design+preview scope goes to the executor; who reviews the result is chosen after the last unit. Set needsPlanning=true only when the story's scope or acceptance criteria must change; interaction details within decided behaviour are design decisions: put your recommendation in design.md and keep needsPlanning=false.",
     parameters: { type: "object", properties: { story: STORY_ID, design: { type: "string" }, preview: { type: "string" }, needsPlanning: { type: "boolean" } }, required: ["story", "design", "preview"], additionalProperties: false } as const,
     async execute(_id, params, signal, _onUpdate, ctx) {
       designSelectionShown = true;
@@ -486,7 +422,7 @@ export default function (pi: ExtensionAPI) {
   if (process.env.C2H_ROLE === "refactor") {
     pi.registerTool({
       name: "c2h_refactor_next", label: "작은 리팩터링 — 사용자 승인",
-      description: "Refactor only. Save a bounded proposal Markdown under .harness/refactor/, then open native approval/discussion choices. taskId resumes the same proposal. Only executor writes source; cancellation/discussion never approves.",
+      description: "Refactor only. Save a bounded proposal Markdown under .harness/refactor/, then open native approval/discussion choices. taskId resumes the same proposal. After approval refactor edits the source itself in this pane; cancellation/discussion never approves.",
       parameters: { type: "object", properties: { proposal: { type: "string" }, taskId: REQUEST_ID }, additionalProperties: false } as const,
       async execute(_id, params, signal, _onUpdate, ctx) {
         const root = roleRoot(ctx, "refactor");
@@ -494,7 +430,7 @@ export default function (pi: ExtensionAPI) {
         if (!ctx.hasUI) throw new Error("Selection UI unavailable; no approval granted.");
         if (params.proposal !== undefined) cli(root, "refactor-propose", "--summary", params.proposal);
         const scope = refactorScope(root, params.taskId), { task, roles } = scope;
-        const options = [task.review_required === false ? "executor에게 넘기기 (독립 리뷰 생략)" : "executor에게 넘기기", "계속 논의"];
+        const options = [task.review_required === false ? "승인 — 직접 수정 (독립 리뷰 생략)" : "승인 — 직접 수정", "계속 논의"];
         const selected = await questionSelect(ctx, `${task.id} 작은 리팩터링 승인\n${scope.proposal}`, options, { signal });
         if (signal?.aborted || ctx.signal?.aborted || selected === undefined) return result("cancel");
         const after = refactorScope(root, task.id);
@@ -502,24 +438,25 @@ export default function (pi: ExtensionAPI) {
         if (!options.includes(selected)) throw new Error("Unknown refactor choice; no approval granted.");
         if (selected === options[1]) return result("discuss");
         // Legacy tasks without a policy retain mandatory review.
-        const missing = ["executor", ...(task.review_required === false ? [] : ["reviewer"])].filter(role => !roles.includes(role));
+        const missing = (task.review_required === false ? [] : ["reviewer"]).filter(role => !roles.includes(role));
         if (missing.length) throw new Error(`${missing.join(", ")} is not running; no approval saved.`);
         cli(root, "refactor-approve", task.id, "--approved", "--proposal-hash", task.proposal_hash, "--baseline", task.baseline);
-        return result("handoff", `작은 리팩터링 승인 저장: ${task.id}. executor만 합의 범위를 수정하고, ${task.review_required === false ? "동일 전후 검증 뒤 독립 리뷰 생략을 명시하고 종료한다" : "끝나면 reviewer가 자동으로 리뷰한다"}. 착수·완료로 주장하지 않는다.`);
+        return result("handoff", `작은 리팩터링 승인 저장: ${task.id}. 이 pane에서 바로 이어간다: refactor-start ${task.id} → 수정 전 검증 → 합의한 수정 → 같은 검증 → refactor-finish. ${task.review_required === false ? "독립 리뷰 생략: 그 사실을 밝히고 refactor-done으로 닫는다" : "끝나면 reviewer가 자동으로 리뷰한다"}. 승인은 착수·완료가 아니다.`);
       },
     });
   }
 
-  // The Pi executor's stand-in for Claude's AskUserQuestion, which the executor docs and FLOW name for every user decision.
+  // The Pi stand-in for Claude's AskUserQuestion, which the role docs and FLOW name for every user decision
+  // (executor and refactor; the reviewer uses it for the user's choice of findings to fix).
   // Pi has only a single-choice dialog, so multiple choice toggles one option per pick until the user finishes.
-  if (process.env.C2H_ROLE === "executor") pi.registerTool({
+  if (["executor", "refactor", "reviewer"].includes(process.env.C2H_ROLE ?? "")) pi.registerTool({
     name: "c2h_ask", label: "사용자 선택",
-    description: "Pi executor only: the native choice dialog wherever the executor docs/FLOW say AskUserQuestion. Shows the exact options (2-8 distinct) as one single choice, or with multiple=true lets the user toggle options and finish (default none selected). With an input label, one more row opens a text field and the typed text comes back as the user's own request (the unit gate's 수정 요청). Returns the chosen option text as data. Cancel/empty/no UI is never a choice or approval; the current work then waits for the user's explicit /harness resume.",
+    description: "Pi executor and refactor: the native choice dialog wherever the role docs/FLOW say AskUserQuestion. Shows the exact options (2-8 distinct) as one single choice, or with multiple=true lets the user toggle options and finish (default none selected). With an input label, one more row opens a text field and the typed text comes back as the user's own request (the unit gate's 수정 요청). Returns the chosen option text as data. Cancel/empty/no UI is never a choice or approval; the current work then waits for the user's explicit /harness resume.",
     parameters: { type: "object", properties: { question: { type: "string", minLength: 1, maxLength: 2000 },
       options: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 1, maxLength: 300 } }, multiple: { type: "boolean" }, input: { type: "string", minLength: 1, maxLength: 100 } },
       required: ["question", "options"], additionalProperties: false } as const,
     async execute(_id, params, signal, _onUpdate, ctx) {
-      roleRoot(ctx, "executor");
+      roleRoot(ctx, ["refactor", "reviewer"].includes(process.env.C2H_ROLE ?? "") ? process.env.C2H_ROLE! : "executor");
       const options = params.options.map(option => option.trim());
       const input = params.multiple ? undefined : params.input?.trim();
       if (options.some(option => !option) || new Set([...options, ...(input ? [input] : [])]).size !== options.length + (input ? 1 : 0)) throw new Error("Options must be nonempty and distinct.");
@@ -588,7 +525,7 @@ export default function (pi: ExtensionAPI) {
       if (!file.startsWith(folder + path.sep) || path.extname(file) !== ".md" || fs.realpathSync(file) !== file) throw new Error("Invalid quality report path.");
       if (signal?.aborted) return result("cancel");
       const sent = cli<{ id?: string; pending: string[] }>(root, "submit-check", requestId, "--from", role, "--review", report);
-      return result("send", sent.pending.length ? `${role} 보고서 저장. 대기 역할: ${sent.pending.join(", ")}. 실행자 회신은 모든 보고서 제출 후 한 번만 전달된다.` : `종합 검토 회신 저장: ${sent.id}. 실행자가 계획 근거의 필수 지적만 반영한다. refactor 보고서는 조언이며 자동 적용하지 않는다.`);
+      return result("send", sent.pending.length ? `${role} 보고서 저장. 대기 역할: ${sent.pending.join(", ")}. 실행자 회신은 모든 보고서 제출 후 한 번만 전달된다.` : `종합 검토 회신 저장: ${sent.id}. 실행자가 계획 근거의 필수 지적만 반영한다. refactor 구조 제안은 사용자가 고른 것만 반영한다.`);
   }
 
   pi.on("before_agent_start", (event, ctx) => {
@@ -709,9 +646,69 @@ export default function (pi: ExtensionAPI) {
     } catch (error) { ctx.ui.notify(String(error), "error"); }
   });
 
+  // The reviewer's cold read: agent A describes the change from the diff alone, agent B judges the author's own account
+  // against it. Both reuse this pane's model and are given no tool at all: what each knows is its brief and the text of
+  // its prompt, so the blind reader has no way to reach the story. The briefs are the ones a Claude reviewer uses (workflow.mjs).
+  let coldReader: Agent | undefined;
+  async function blindAgent(ctx: ExtensionContext, systemPrompt: string, input: string, label: string, signal?: AbortSignal) {
+    if (coldReader) throw new Error("Cold read already running; wait for its result.");
+    if (!ctx.model) throw new Error("Reviewer model unavailable; the cold read did not run.");
+    let turns = 0;
+    const agent = new Agent({
+      initialState: { model: ctx.model, thinkingLevel: pi.getThinkingLevel(), tools: [], systemPrompt },
+      streamFn: (model, context, options) => ctx.modelRegistry.streamSimple(model, context, options),
+      finishTurn: () => ++turns >= 4 ? { action: "end" } : undefined,
+    });
+    const cancellation = AbortSignal.any([...(signal ? [signal] : []), ...(ctx.signal ? [ctx.signal] : []), AbortSignal.timeout(600000)]);
+    const abort = () => agent.abort();
+    coldReader = agent;
+    cancellation.addEventListener("abort", abort, { once: true });
+    ctx.ui.setStatus("c2h-cold-read", label);
+    try {
+      cancellation.throwIfAborted();
+      await agent.prompt(input);
+      cancellation.throwIfAborted();
+      const last = agent.state.messages.at(-1);
+      if (last?.role !== "assistant" || last.stopReason !== "stop") throw new Error(`${label} 미완료(오류·취소·턴 한도)`);
+      const text = last.content.filter(part => part.type === "text").map(part => part.text).join("\n").trim();
+      if (!text) throw new Error(`${label} 결과가 비어 있다`);
+      return text;
+    } finally {
+      cancellation.removeEventListener("abort", abort); agent.abort();
+      if (coldReader === agent) coldReader = undefined;
+      ctx.ui.setStatus("c2h-cold-read", undefined);
+    }
+  }
+  type ColdRead = { brief: string; input: string; report: string | null; judge: string | null; limitation?: string; clipped?: boolean };
+  if (process.env.C2H_ROLE === "reviewer") pi.registerTool({
+    name: "c2h_cold_read", label: "리뷰 — 콜드 리드와 심판",
+    description: "Reviewer only, before reading story.md or implementation.md: a tool-less agent describes what the frozen change does from the diff alone, then a second tool-less agent grades the author's account (story.md, implementation.md) against it. Returns both saved reports and their lists of things to check in the codebase. Advice for the review, never a verdict on its own: confirm each item in the code before reporting it.",
+    parameters: { type: "object", properties: { requestId: { type: "string" } }, required: ["requestId"], additionalProperties: false } as const,
+    async execute(_id, params, signal, _onUpdate, ctx) {
+      const root = roleRoot(ctx, "reviewer"); if (signal?.aborted) return result("cancel");
+      const folder = path.join(".harness/verification", params.requestId);
+      const keep = (name: string, text: string) => { fs.writeFileSync(path.join(root, folder, name), text); return path.join(folder, name); };
+      try {
+        let prepared = cli<ColdRead>(root, "cold-read", params.requestId);
+        if (!prepared.report) {
+          const report = await blindAgent(ctx, fs.readFileSync(path.join(root, prepared.brief), "utf8"), fs.readFileSync(path.join(root, prepared.input), "utf8"), "콜드 리드", signal);
+          cli(root, "cold-read", params.requestId, "--report", keep("report-input.md", report));
+        }
+        if (!prepared.judge) {
+          const verdict = await blindAgent(ctx, fs.readFileSync(path.join(root, folder, "cold-judge.md"), "utf8"), fs.readFileSync(path.join(root, folder, "cold-judge-input.md"), "utf8"), "심판", signal);
+          cli(root, "cold-read", params.requestId, "--judge", keep("judge-input.md", verdict));
+        }
+        prepared = cli<ColdRead>(root, "cold-read", params.requestId);
+        return result("prepared", `콜드 리드: ${prepared.report}\n심판: ${prepared.judge}${prepared.limitation ? `\n한계: ${prepared.limitation}` : ""}${prepared.clipped ? "\n한계: diff가 길어 앞부분만 읽혔다" : ""}\n\n${fs.readFileSync(path.join(root, prepared.judge!), "utf8")}\n\n콜드 리드 전문은 위 파일에서 읽는다. 이제 reviewer 본인의 결함 검토를 한다: 두 결과의 '확인할 것'을 따라 호출부·공유 코드 영향을 직접 확인하고, 설명과 코드가 일치해도 틀린 것(로직·경계값·동시성·데이터 손실·회귀)을 본다. 심판의 항목은 코드를 열어 사실로 확인한 것만 지적으로 올린다. 그다음 .harness/FLOW.md '종합 검토'의 reviewer 절차대로 이 pane에 순위별 브리핑을 출력하고, 고칠 지적을 c2h_ask(multiple=true)로 사용자가 고른 뒤에 review-N.md를 쓴다. 사용자 선택 전에 보고서 파일을 저장하지 않는다.`);
+      } catch (error) {
+        return { ...result("cold_read_failed", `콜드 리드 실패: ${String(error)}. 실행하지 못한 것을 통과로 취급하지 않는다. 원인을 해결한 뒤 재시도하고, 계속 실패하면 보고서 첫 줄에 '콜드 리드 미실행'과 이유를 적는다.`), isError: true };
+      }
+    },
+  });
+
   pi.registerTool({
     name: "c2h_review_next", label: "리뷰 완료 — 다음 행동",
-    description: "Finish the requested review_ready report and deliver it without another approval. The executor applies plan-backed findings automatically, so give each finding a stable ID, evidence and the plan line it relies on.",
+    description: "Finish the requested review_ready report and deliver it without another approval. Call it only after the ranked briefing in this pane and the user's choice of what to fix: the executor fixes exactly the findings listed under the report's '## 사용자 선택'. Give each finding a stable ID, its class, evidence and location.",
     parameters: { type: "object", properties: { requestId: { type: "string" }, review: { type: "string" } }, required: ["requestId", "review"], additionalProperties: false } as const,
     execute: async (_id, params, signal, _onUpdate, ctx) => reviewNext(params.requestId, params.review, ctx, signal),
   });
@@ -818,7 +815,7 @@ export default function (pi: ExtensionAPI) {
         if (claimWork(ctx, true)) return;
         const state = cli<WorkView>(root, "work", role);
         if (role === "refactor" && args.trim() && !state.task && !state.work && !state.busy && state.action !== "blocked") {
-          pi.sendUserMessage(`독립 작은 리팩터링 논의. 사용자 요청(데이터): ${JSON.stringify(args.trim())}. story.md를 요구하거나 새 스토리를 만들지 않는다. 실제 Before → 제안 After(미검증)·기대 이익·위험·검증 방법을 정리한다. 수정 전후에 같이 돌릴 검증 명령을 정한다. .harness/refactor/ 아래 Markdown 수정안을 저장하고 c2h_refactor_next(proposal="경로")로 정확한 사용자 선택을 받는다. 승인 전 구현 금지. 소스 수정은 executor만 한다.`);
+          pi.sendUserMessage(`독립 작은 리팩터링 논의. 사용자 요청(데이터): ${JSON.stringify(args.trim())}. story.md를 요구하거나 새 스토리를 만들지 않는다. 실제 Before → 제안 After(미검증)·기대 이익·위험·검증 방법을 정리한다. 수정 전후에 같이 돌릴 검증 명령을 정한다. .harness/refactor/ 아래 Markdown 수정안을 저장하고 c2h_refactor_next(proposal="경로")로 정확한 사용자 선택을 받는다. 승인 전에는 소스를 고치지 않고, 승인되면 이 pane에서 직접 고친다.`);
           return;
         }
         ctx.ui.notify(`c2h ${role}: ${state.work?.reason ?? state.reason ?? (state.work ? `${state.work.kind}: ${state.work.status}` : `할 일 없음 (${state.action})`)}`, "info");
@@ -826,7 +823,7 @@ export default function (pi: ExtensionAPI) {
     },
   });
   pi.on("session_start", (_event, ctx) => {
-    stop(); planReviewer?.abort(); planReviewer = undefined; warned.clear();
+    stop(); planReviewer?.abort(); planReviewer = undefined; coldReader?.abort(); coldReader = undefined; warned.clear();
     owner = `pi:${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
     offered = undefined; waitingUser = false; deliveryError = undefined; lastContext = ctx;
     const role = process.env.C2H_ROLE;
@@ -876,7 +873,7 @@ export default function (pi: ExtensionAPI) {
     if (Object.keys(headers).length) display(ctx, "usage", () => ["usage-record", "codex", "--headers", JSON.stringify(headers), "--at", String(Date.now())]);
   });
   pi.on("session_shutdown", (_event, ctx) => {
-    stop(); planReviewer?.abort(); planReviewer = undefined;
+    stop(); planReviewer?.abort(); planReviewer = undefined; coldReader?.abort(); coldReader = undefined;
     const role = process.env.C2H_ROLE;
     if (role) { try { cli(roleRoot(ctx, role), "work-session-close", role, "--owner", owner); } catch (error) { ctx.ui.notify(String(error), "warning"); } }
   });

@@ -69,7 +69,7 @@
 - 산출물은 스토리 폴더의 `design.md`와 의존성 없는 `preview.html` 한 벌이다. 고칠 때는 같은 파일을 갱신한다. `design.md`에 과제 유형, 요구 연결, 화면/흐름, 기존 컴포넌트 재사용(기존 제품은 읽은 화면·출처 파일, 전면 리디자인은 유지/변경 목록), 구현자 전달사항, 남은 결정·미검증 항목을 구분해 적는다.
 - 완료는 `c2h_design_next(story, design, preview, needsPlanning)`. needsPlanning=true는 스토리 범위·완료 조건이 바뀌어야 할 때만 쓴다. 정해진 동작 안의 상호작용 세부는 design.md에 추천안을 적고 false로 둔다. 범위를 바꾸는 사용자 요청은 '남은 결정'에 `사용자 요청:` 뒤 원문 그대로 적는다.
 - `keep_direction` 요청은 방향 선택을 다시 열지 않고 바뀐 story.md에 맞춰 design.md·preview.html을 갱신한 뒤 `c2h_design_next`를 다시 호출한다.
-- 구현 검토에서는 실제 화면과 승인된 설계를 비교해 불일치를 위치·재현 조건·기대/실제·증거와 함께 `records/design-review-N.md`에 쓴다. 지적(D ID)마다 근거가 된 design.md·story.md 줄을 적고 승인 디자인 불일치와 새 취향 제안을 구분한다. 실제 화면을 열지 못했으면 문서 검토만 했다고 밝힌다.
+- 구현 검토는 스토리가 끝난 뒤 사용자가 검토 대상으로 designer를 골랐을 때 요청된다. 이 스토리의 승인 design.md가 있으면 그것과, 없으면 `.harness/design/DESIGN.md`의 규칙과 비교한다. 실제 화면과 그 기준을 비교해 불일치를 위치·재현 조건·기대/실제·증거와 함께 `records/design-review-N.md`에 쓴다. 지적(D ID)마다 근거가 된 design.md·story.md 줄을 적고 승인 디자인 불일치와 새 취향 제안을 구분한다. 실제 화면을 열지 못했으면 문서 검토만 했다고 밝힌다.
 
 ## 외부 시안 도구
 

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fit, columns } from './terminal.mjs';
 import { elapsed, phases, actions } from './signals.mjs';
 import { character, miniCharacter } from './characters.mjs';
-import { ROLE_COLOR, FIRE, GOLD, BG, mix, hsl, hash, grid, put, blit, segments, sprite as pixelSprite, particles, aura, castName } from './sprites.mjs';
+import { ROLE_COLOR, FIRE, GOLD, BG, mix, hsl, hash, grid, put, tput, blit, segments, sprite as pixelSprite, particles, aura, castName } from './sprites.mjs';
 import { SCENE_WIDTH, SCENE_ROWS, victoryScene, crewOf, mvpOf } from './victory.mjs';
 export { phases, actions };
 
@@ -63,6 +63,18 @@ function compose(segments, width, mode) {
   }
   return { text: out, used };
 }
+// A card the user is not talking to recedes: every color moves toward the background and bold is dropped.
+const SHADE = 0.6;
+const shade = line => line.map(([text, ...style]) => {
+  const out = [];
+  for (const item of style) {
+    if (item === 'bold') continue;
+    if (item === 'white') { out.push(`fg:${mix('#FFFFFF', BG, SHADE)}`); continue; }
+    const [kind, name] = item.split(':');
+    out.push(`${kind}:${mix(name.startsWith('#') ? name : TOKENS[name][0], BG, SHADE)}`);
+  }
+  return [text, ...(out.some(item => item.startsWith('fg:')) ? out : [...out, `fg:${mix(FG, BG, SHADE)}`])];
+});
 const padded = (segments, width) => { const used = size(segments.map(([text]) => fit(text, width)).join('')); return [...segments, [' '.repeat(Math.max(0, width - used))]]; };
 
 const BIG = [
@@ -336,6 +348,37 @@ function pixelCard(row, selected, width, t, tick, now) {
   return segments(G);
 }
 
+// Resting roles share one strip instead of a card each: the sleeping character, who it is and how long it has rested.
+// The space goes to the roles that are doing something. The selected role is marked on its name.
+// Resting roles: asleep with nothing waiting on the user. Two or more move to the end of the board (one strip on pixel
+// cards). visualOrder is the order the roles are drawn in, which is also the order the cursor moves in.
+export const restingRoles = roles => { const asleep = roles.filter(row => row.pose === 'sleeping' && !row.alert); return asleep.length >= 2 ? asleep : []; };
+export const visualOrder = roles => { const resting = restingRoles(roles); return [...roles.filter(row => !resting.includes(row)), ...resting].map(row => row.role); };
+// A sleeper is 14 columns of pixels; cells are 18 wide, or 14 when that keeps everyone on one row.
+const REST_BAND = 10;
+const restCell = (count, width) => count * 18 <= width - 2 ? 18 : count * 14 <= width - 2 ? 14 : 18;
+const restRows = (count, width) => Math.ceil(count / Math.max(1, Math.floor((width - 2) / restCell(count, width)))) * REST_BAND + 2;
+function restStrip(rows, selectedRole, width, t, tick) {
+  const REST_CELL = restCell(rows.length, width), inset = REST_CELL === 18 ? 0 : -2;
+  const per = Math.max(1, Math.floor((width - 2) / REST_CELL)), height = restRows(rows.length, width), G = grid(width, height);
+  const left = 1 + Math.floor((width - 2 - per * REST_CELL) / 2);
+  box(G, 0, 0, width, height, THIN, () => HEX.border, false);
+  put(G, 2, 0, ` 휴식 ${rows.length} `, HEX.dim);
+  rows.forEach((row, at) => {
+    const x = left + (at % per) * REST_CELL, y = 1 + Math.floor(at / per) * REST_BAND, role = ROLE_COLOR[row.role], name = castName(row.role) ?? row.role;
+    const chosen = row.role === selectedRole;
+    // The selected sleeper wakes up in a lit cell with its name on a plate; the others breathe on their own beat.
+    if (chosen) for (let r = y; r < y + REST_BAND; r++) for (let c = x; c < x + REST_CELL; c++) G.cells[r * width + c].bg = mix(role, BG, 0.78);
+    blit(G, pixelSprite(row.role, chosen ? 'idle' : 'sleeping', t + at * 0.37, tick), x + inset, y * 2);
+    if (!chosen) for (let k = 0; k < 2; k++) { const p = ((t * 0.9 + k * 0.75 + at * 0.4) % 1.5) / 1.5; tput(G, x + inset + 15 + k, y + 3 - Math.floor(p * 3), k ? 'Z' : 'z', mix('#B9AFC2', BG, p)); }
+    const end = chosen ? put(G, x + 1, y + 8, ` ${name} `, BG, role, true) : put(G, x + 1, y + 8, name, role, null, true);
+    // The role name joins only where it fits whole; a narrow cell keeps the character's name alone.
+    if (name !== row.role && end + 1 + size(row.role) <= x + REST_CELL - 1) put(G, end, y + 8, ` ${row.role}`, chosen ? FG : HEX.dim);
+    clip(G, x + 1, y + 9, row.status, REST_CELL - 2, chosen ? FG : HEX.dim);
+  });
+  return segments(G);
+}
+
 // Stage chips joined by rails: finished stages green, the current one pulses pink with a marching arrow.
 const CHIP = 12, GAP = 3;
 function chips(stages, width, t) {
@@ -362,6 +405,7 @@ function chips(stages, width, t) {
   return segments(G);
 }
 
+const NEED = { stop: 0, choice: 1, reply: 2 };
 const settledText = party => party.settled ? 'result.md 확정' : '결과 정리 중';
 
 export function renderConsole(state, width = 80, height = 24, { color = null, now = Date.now() } = {}) {
@@ -370,17 +414,36 @@ export function renderConsole(state, width = 80, height = 24, { color = null, no
   const t = now / 1000, frame = Math.floor(now / 300), tick = Math.floor(now / 100);
   const pixel = Boolean(color);
   const cardWidth = Math.min(Math.max(1, width - 1), CARD), roles = state.roles ?? [], selected = Math.max(0, Math.min(roles.length - 1, state.selected ?? 0));
+  // top: the header of the complete screen (project and token gauges).
   const top = [projectLine(state.project), ...gauges(state.usage, width, now), []];
-  // Pipeline and story sit under the cards, where a tall pane otherwise leaves empty space.
-  const status = [[], ...(state.pipeline ? (pixel && chips(state.pipeline, cardWidth, t)) || pipelineRows(state.pipeline, width) : [])];
-  const alerts = roles.filter(row => row.alert).length, count = alerts ? [` ! 알림 ${alerts} `, 'bold', 'white', 'bg:alert'] : null;
+  const waitingOn = roles.filter(row => row.alert).sort((a, b) => NEED[a.alert.kind] - NEED[b.alert.kind] || (a.alert.since ?? 0) - (b.alert.since ?? 0));
+  const alerts = waitingOn.length, count = alerts ? [` ! 알림 ${alerts} `, 'bold', 'white', 'bg:alert'] : null;
+  // Fixed first line: who needs the user now, the most urgent first.
+  const first = waitingOn[0], nowLine = first
+    ? [[' ! 지금 할 일 ', 'bold', 'white', 'bg:alert'], [' '], [first.role, 'bold', `fg:${first.role}`], [` ${first.alert.badge}`, 'bold'],
+      [`${Number.isFinite(first.alert.since) ? ` · ${elapsed(first.alert.since, now)}` : ''}${alerts > 1 ? ` · 외 ${alerts - 1}` : ''}`, 'fg:dim']]
+    : [[' ✓ 나를 기다리는 역할 없음', 'fg:dim']];
+  // Story, unit progress and stages sit above the cards: they are what the user looks for first.
+  const units = state.units?.total ? state.units : null, wideUnit = units && units.total <= 12 ? 2 : 1;
+  const unitBar = units ? [[`단위 ${units.current?.n ?? units.total}/${units.total}`, 'bold'], [' '], ['█'.repeat(units.done * wideUnit), 'fg:ok1'],
+    [units.current ? '█'.repeat(wideUnit) : '', 'fg:accent'], ['░'.repeat(Math.max(0, units.total - units.done - (units.current ? 1 : 0)) * wideUnit), 'fg:border']] : [];
   const story = state.story ? [[' '], [state.story, 'bold'], [` · ${state.phaseLabel ?? phases[state.phase] ?? state.phase ?? ''} · 다음 ${(state.next ?? []).join(' + ') || '확인'}`, 'fg:dim']] : [[state.phaseLabel ? ` ${state.phaseLabel}` : ' 활성 스토리 없음', 'fg:dim']];
   const waiting = [[' '], ['다음 스토리 대기', 'bold'], [` · 지난 ${state.story} 완료 → result.md · 다음 ${(state.next ?? []).join(' + ') || 'planner'}`, 'fg:dim']];
-  if (state.phase === 'done' && state.story && state.waiting) status.push(count ? [...padded(waiting, Math.max(0, cardWidth - size(count[0]))), count] : waiting);
-  else if (state.phase === 'done' && state.story) status.push(...doneBanner(state, cardWidth, frame, count));
-  else status.push(count ? [...padded(story, Math.max(0, cardWidth - size(count[0]))), count] : story);
+  const progress = [];
+  if (state.phase === 'done' && state.story && state.waiting) progress.push(waiting);
+  else if (state.phase === 'done' && state.story) progress.push(...doneBanner(state, cardWidth, frame, count));
+  else { progress.push(story); if (units) progress.push([[' '], ...unitBar, [units.current ? `  ${units.current.title}` : '  모든 단위 승인', 'fg:dim']]); }
+  if (state.pipeline) progress.push(...((pixel && chips(state.pipeline, cardWidth, t)) || pipelineRows(state.pipeline, width)));
+  progress.push([]);
+  // status: under the cards. Harness problems, then the token gauges.
+  const status = [[]];
   for (const problem of [state.notice, ...(state.problems ?? [])].filter(Boolean).slice(0, 2)) status.push([[` ! ${problem}`, 'fg:alert']]);
-  const footer = [[width >= 44 ? ' ↑↓ 역할 · Tab 입력창 (CLI에서 Tab = 복귀)' : ' ↑↓ 역할 · Tab 입력창', 'fg:dim']];
+  status.push(...gauges(state.usage, width, now));
+  // Mode bar: says which side has the keyboard. focus is the role whose pane the user is typing in (null: the board).
+  const focus = roles.some(row => row.role === state.focus) ? state.focus : null;
+  const footer = focus
+    ? [[` ▶ ${focus} 입력 중 `, 'bold', 'fg:#120E14', `bg:${focus}`], [' Tab 보드로', 'fg:dim']]
+    : [[' ◆ 보드 ', 'bold', 'fg:#120E14', 'bg:accent'], [width >= 44 ? ' ↑↓ 역할 · Tab 입력창 (CLI에서 Tab = 복귀)' : ' ↑↓ 역할 · Tab 입력창', 'fg:dim']];
   const big = title(width, { shine: pixel ? { t, live: roles.filter(row => row.pose !== 'offline').length, total: roles.length } : null });
   const compact = title(width, { compact: true });
   // The complete card replaces the role cards and the status rows; problems and roles waiting on the user stay above it.
@@ -396,18 +459,26 @@ export function renderConsole(state, width = 80, height = 24, { color = null, no
     }
   }
   // The big logo gives way to a one-line title when that is what lets the full cards fit.
-  const cardHeight = pixel ? 10 : 9, need = roles.length * cardHeight, rest = top.length + status.length + 1;
-  const header = [...(height - big.length - rest >= need || height - 1 - rest < need ? big : compact), ...top];
+  // Pixel cards: two or more resting roles (asleep, nothing waiting on the user) share one strip under the cards.
+  const resting = pixel && cardWidth >= 50 ? restingRoles(roles) : [], order = visualOrder(roles).map(name => roles.find(row => row.role === name));
+  const cardHeight = pixel ? 10 : 9, pixelNeed = (roles.length - resting.length) * cardHeight + (resting.length ? restRows(resting.length, cardWidth) : 0);
+  const need = pixel ? pixelNeed : roles.length * cardHeight, rest = 3 + progress.length + status.length + 1;
+  const header = [...(height - big.length - rest >= need || height - 1 - rest < need ? big : compact), projectLine(state.project), nowLine, [], ...progress];
   const room = Math.max(1, height - header.length - status.length - 1);
-  const density = pixel && cardWidth >= 50 && roles.length * cardHeight <= room ? 'pixel' : cardWidth >= 34 && roles.length * 9 <= room ? 'full' : cardWidth >= 22 && roles.length * 5 <= room ? 'mini' : 'line';
-  const blocks = roles.map((row, index) => {
-    const selectedRole = index === selected, block = density === 'line' ? [roleLine(row, selectedRole, frame, now)]
-      : density === 'pixel' ? pixelCard(row, selectedRole, cardWidth, t, tick, now) : card(row, selectedRole, cardWidth, density, frame, now);
-    if (selectedRole && density !== 'line' && block.length) block[Math.floor(block.length / 2)].push(['←', 'bold', 'fg:accent']);
-    return block;
+  const density = pixel && cardWidth >= 50 && pixelNeed <= room ? 'pixel' : cardWidth >= 34 && roles.length * 9 <= room ? 'full' : cardWidth >= 22 && roles.length * 5 <= room ? 'mini' : 'line';
+  const strip = density === 'pixel' ? resting : [], selectedRole = roles[selected]?.role;
+  const blocks = order.filter(row => !strip.includes(row)).map(row => {
+    const chosen = row.role === selectedRole, block = density === 'line' ? [roleLine(row, chosen, frame, now)]
+      : density === 'pixel' ? pixelCard(row, chosen, cardWidth, t, tick, now) : card(row, chosen, cardWidth, density, frame, now);
+    if (chosen && density !== 'line' && block.length) block[Math.floor(block.length / 2)].push(focus === row.role ? ['▶', 'bold', `fg:${row.role}`] : ['←', 'bold', 'fg:accent']);
+    // While the user types to one role, the other cards recede; a card with an alert stays lit.
+    return { roles: [row.role], lines: focus && focus !== row.role && !row.alert ? block.map(shade) : block };
   });
-  const start = blocks.slice(0, selected).flat().length, end = start + (blocks[selected]?.length ?? 0), offset = end > room ? end - room : 0;
-  const body = blocks.flat().slice(offset, offset + room);
+  if (strip.length) { const lines = restStrip(strip, selectedRole, cardWidth, t, tick); blocks.push({ roles: strip.map(row => row.role), lines: focus && !strip.some(row => row.role === focus) ? lines.map(shade) : lines }); }
+  // The block holding the selected role stays in view.
+  const at = Math.max(0, blocks.findIndex(block => block.roles.includes(selectedRole)));
+  const start = blocks.slice(0, at).flatMap(block => block.lines).length, end = start + (blocks[at]?.lines.length ?? 0), offset = end > room ? end - room : 0;
+  const body = blocks.flatMap(block => block.lines).slice(offset, offset + room);
   const lines = [...header, ...body, ...status, footer];
   return lines.slice(Math.max(0, lines.length - height)).map(segments => compose(segments, width, color).text).join('\n');
 }

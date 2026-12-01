@@ -1,9 +1,0 @@
-{
-  "version": 1,
-  "story_hash": "02239fab27562986d294508cc4b3f974fc5d65cbf4b14bd7cb0cc3f68ca45c58",
-  "files": {
-    ".harness/stories/S036/story.md": "02239fab27562986d294508cc4b3f974fc5d65cbf4b14bd7cb0cc3f68ca45c58",
-    ".harness/stories/S036/design.md": "749e8c5d2f6fbc064cf56f55b3d908bc2a4cd48fb33e68126381d8c619a979b0",
-    ".harness/stories/S036/preview.html": "1fcdead5f1fe4bd1aeeae1be56d960c66f30f3fcf9cf4fe5a93b75ae47365f81"
-  }
-}

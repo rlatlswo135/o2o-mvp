@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { ROLES, AGENTS, DEFAULT_LAYOUT, validateLayout, readLayout, writeLayout, sameLayout, describeLayout, roleModel, saveModels } from './layout.mjs';
@@ -13,11 +14,11 @@ const quote = value => `'${String(value).replaceAll("'", "'\\''")}'`;
 const claudeAssist = (role, agent) => agent === 'claude' && role !== 'executor';
 // FLOW.md is one file for every role; each role is told which sections are its own (the same table opens FLOW.md).
 const FLOW_SECTIONS = {
-  planner: '계획 · 디자인 ↔ 플래너 왕복 · 시나리오 우선 테스트 · QA 검증 계약 · 완료 정리',
+  planner: '계획 · 디자인 ↔ 플래너 왕복 · 시나리오 우선 테스트 · 완료 정리',
   designer: '디자인 · 디자인 ↔ 플래너 왕복 · 종합 검토',
-  executor: '단위 진행 · 리팩터에게 넘기기 · 구현과 자동 구간 · 시나리오 우선 테스트 · QA 계약 수정 · 자동 완료가 막혔을 때 · 독립 리팩터링',
+  executor: '단위 진행 · 리팩터에게 넘기기 · 중단과 이어받기 · 구현과 자동 구간 · 시나리오 우선 테스트 · 자동 완료가 막혔을 때',
   reviewer: '리뷰 · 종합 검토 · 시나리오 우선 테스트 · 독립 리팩터링',
-  qa: 'QA 검증 계약 · 종합 검토 · 시나리오 우선 테스트 · QA 계약 수정',
+  qa: '종합 검토 · 시나리오 우선 테스트',
   refactor: '리팩터에게 넘기기 · 구조 개선 검토 · 독립 리팩터링',
 };
 // A Pi executor is delivered by the extension's idle polling and asks the user through its c2h_ask dialog.
@@ -42,7 +43,24 @@ function browserNote(role) {
     : `\n브라우저: ${NO_BROWSER}`;
 }
 
-export function rolePrompt(root, role, agent = 'pi') {
+// Roles the user reads most start in i-have-adhd mode through each CLI's own switch: Pi's `--adhd` flag (the Pi package
+// injects the rules, shows "ADHD ON", re-injects after compaction) and, for Claude, the Claude plugin's ruleset as a
+// SessionStart hook on this launch only (the plugin's own always-on file would turn it on in every Claude session).
+// Neither installed → nothing changes.
+const ADHD_ROLES = new Set(['executor', 'reviewer', 'qa', 'refactor']);
+export function adhdRules(home = os.homedir()) {
+  try {
+    const installed = JSON.parse(fs.readFileSync(path.join(home, '.claude/plugins/installed_plugins.json'), 'utf8')).plugins?.['i-have-adhd@i-have-adhd']?.[0]?.installPath;
+    return fs.readFileSync(path.join(installed, 'skills/i-have-adhd/SKILL.md'), 'utf8').replace(/^---[^\S\r\n]*\r?\n[\s\S]*?\r?\n---[^\S\r\n]*(?:\r?\n|$)/, '').trim();
+  } catch { return ''; }
+}
+const piAdhd = home => { try { return JSON.parse(fs.readFileSync(path.join(home, '.pi/agent/settings.json'), 'utf8')).packages?.some(item => /i-have-adhd/.test(typeof item === 'string' ? item : item?.source ?? '')) === true; } catch { return false; } };
+export function adhdMode(role, agent, home = os.homedir()) {
+  if (!ADHD_ROLES.has(role)) return false;
+  return agent === 'pi' ? piAdhd(home) : Boolean(adhdRules(home));
+}
+
+export function rolePrompt(root, role, agent = 'pi', home = os.homedir()) {
   if (!ROLES.includes(role)) throw new Error('Invalid role.');
   const file = path.join(root, '.harness/roles', `${role}.md`);
   const viewpoint = role === 'refactor' ? refactorPrompt(root) : '';
@@ -64,21 +82,23 @@ function roleSteps(role, agent) {
     const wait = `node .harness/bin/c2h.mjs listen ${role} --timeout 0 을 Bash run_in_background: true로 한 번 시작한다(.harness/CLAUDE-ROLE.md). 이전 세션의 waiter가 살아 있다고 가정하지 않는다. 시작 직후와 waiter 완료 알림마다 node .harness/bin/c2h.mjs next ${role} 을 실행해 출력이 요청이면 그 지시를 따르고, 작업이 끝나면 waiter를 하나 다시 연다. 같은 세션에서 waiter 중복 실행 금지. 사용자가 이어서 진행을 요청하면 next ${role} --explicit 로 재개한다.`;
     const own = role === 'planner' ? `준비 상태만 짧게 알리고 대기한다. 사용자가 만들거나 바꿀 것을 말하면 바로 FLOW의 '계획'을 시작한다. 완료 planning_request를 받으면 실행자가 쓴 records/result-draft.md를 확정하고 index.md의 다음 예정 스토리를 제안한다. 구현은 별도 승인이다.`
       : role === 'reviewer' ? '준비 상태만 짧게 알리고 대기한다. 리뷰 요청으로만 작업한다.'
+      : role === 'refactor' ? `준비 상태만 짧게 알리고 대기한다. refactor는 넘겨받은 요청이나 사용자의 직접 요청으로 일하며, 사용자와 정한 코드 수정은 직접 한다. resume에 task가 있으면 FLOW '독립 리팩터링'의 그 단계를 이어간다(source_changed면 이미 한 수정을 되돌리지 않고 남은 수정·검증·마무리만 한다). 제품 기능·완료 조건은 바꾸지 않는다.`
       : `준비 상태만 짧게 알리고 대기한다. ${role}은 인계 요청이나 사용자의 직접 요청에만 보조 역할로 응답한다. 기본 역할의 전이를 수행하지 않는다.`;
     return `${common}\n${wait}\n${own}`;
   }
   const receive = piExecutor(role, agent)
     ? 'waiter·listen은 열지 않는다(.harness/PI-EXECUTOR.md). 확장이 유휴 pane에 실행 가능한 의무를 전달하며 전달된 작업은 resume으로 재검증한다. 전달이 안 되면 /harness로 재개한다. 사용자 선택은 c2h_ask 선택창으로 묻는다.'
     : 'node .harness/bin/c2h.mjs listen executor --timeout 0 을 Bash run_in_background: true로 한 번 시작한다. 이전 세션의 대기 작업이 살아 있다고 가정하지 않는다. native background 완료 알림의 요청 ID를 재검증한다.';
-  const bootstrap = role === 'executor' ? `${common}\n.harness/FLOW.md의 '재개'와 '구현과 자동 구간'을 따른다. ${receive} resume에 task가 있으면 FLOW '독립 리팩터링'을 먼저 따른다: refactor_implement는 정확한 task ID로 refactor-start 후 합의한 수정·검증·refactor-finish(source_changed면 이미 한 수정을 되돌리지 않고 마무리만), refactor_cleanup은 refactor-finish로 정리만 재시도한다. 독립 요청은 story.md·checkpoint·ack를 쓰지 않는다. 승인된 스토리 인계면 구현하고, 리뷰 회신이면 브리핑 후 resume의 auto 값에 따라 계획 대비 지적을 자동 반영·검증·완료한다. refactor 자문은 자동 반영하지 않는다. 취소/권한 거부는 알리고, 사용자가 이어서 진행을 요청하면 resume부터 재개한다.${piExecutor(role, agent) ? '' : ' 같은 세션에서 waiter 중복 실행 금지.'}`
+  const bootstrap = role === 'executor' ? `${common}\n.harness/FLOW.md의 '재개'와 '구현과 자동 구간'을 따른다. ${receive} resume에 task가 있으면 refactor의 독립 리팩터링이 진행 중이다: 끝날 때까지 소스를 바꾸지 않고 기다린다. 승인된 스토리 인계면 구현하고, 리뷰 회신이면 브리핑 후 resume의 auto 값에 따라 계획 대비 지적을 자동 반영·검증·완료한다. refactor 자문은 자동 반영하지 않는다. 취소/권한 거부는 알리고, 사용자가 이어서 진행을 요청하면 resume부터 재개한다.${piExecutor(role, agent) ? '' : ' 같은 세션에서 waiter 중복 실행 금지.'}`
     : role === 'planner' ? `${common}\n준비 상태만 짧게 알리고 대기한다. 사용자가 만들거나 바꿀 것을 말하면 바로 FLOW의 '계획'을 시작한다. 확장이 전달한 완료 planning_request를 받으면 실행자가 쓴 records/result-draft.md를 c2h_story_next로 확정한다(result.md만 남고 나머지 스토리 파일은 지워진다). 그 뒤 index.md의 다음 예정 스토리를 제안하고 사용자의 답을 기다린다. 자동 전달이 안 되면 /harness로 재개한다. 구현은 별도 승인이다.`
     : role === 'reviewer' ? `${common}\n준비 상태만 짧게 알리고 대기한다. 확장이 전달한 리뷰 요청으로만 작업하며, 전달이 안 되면 /harness로 재개한다.`
+    : role === 'refactor' ? `${common}\n준비 상태만 짧게 알리고 대기한다. refactor는 넘겨받은 요청이나 사용자의 직접 요청으로 일하며, 사용자와 정한 코드 수정은 직접 한다. resume에 task가 있으면 FLOW '독립 리팩터링'의 그 단계를 이어간다(source_changed면 이미 한 수정을 되돌리지 않고 남은 수정·검증·마무리만 한다). 제품 기능·완료 조건은 바꾸지 않는다. 전달이 안 되면 /harness로 재개한다.`
     : `${common}\n준비 상태만 짧게 알리고 대기한다. ${role}은 확장이 전달한 요청이나 사용자의 직접 요청에만 보조 역할로 응답한다. 전달이 안 되면 /harness로 재개한다. 기본 역할의 전이를 수행하지 않는다.`;
   return bootstrap;
 }
 
 // Harness-only hooks: synchronous ownership/receipt gates, asynchronous display evidence. Native dialogs retain approvals.
-export function claudeHooks(root, role) {
+export function claudeHooks(root, role, home = os.homedir()) {
   const hook = event => [process.execPath, path.join(root, '.harness/bin/claude-hook.mjs'), event].map(quote).join(' ');
   const quick = event => [{ type: 'command', command: hook(event), async: true, timeout: 30 }];
   // Claude non-executor roles: the run boundary and the Stop-time forwarding run synchronously, since Stop can hand the model a reason to continue.
@@ -86,7 +106,7 @@ export function claudeHooks(root, role) {
   const assist = role !== undefined && role !== 'executor';
   const sync = event => [{ type: 'command', command: hook(event), timeout: 120 }];
   return { statusLine: { type: 'command', command: hook('statusline') }, hooks: {
-    SessionStart: [{ hooks: sync('session') }],
+    SessionStart: [{ hooks: sync('session') }, ...(adhdMode(role, 'claude', home) ? [{ matcher: 'startup|resume|clear|compact', hooks: sync('adhd') }] : [])],
     SessionEnd: [{ hooks: sync('end') }],
     UserPromptSubmit: [{ hooks: sync('submit') }, ...(assist ? [{ hooks: sync('snapshot') }] : [])],
     PreToolUse: [{ matcher: '*', hooks: sync('pre') }],
@@ -104,11 +124,12 @@ export function roleCommand(directory, role, env = process.env, agent) {
   const root = fs.realpathSync(directory);
   agent ??= readLayout(root).agents[role];
   if (!AGENTS.includes(agent)) throw new Error('Invalid agent.');
-  const prompt = rolePrompt(root, role, agent);
+  const home = env.HOME || os.homedir();
+  const prompt = rolePrompt(root, role, agent, home);
   const bootstrap = roleBootstrap(role, agent);
   const { model, effort } = roleModel(root, role, agent);
-  const args = [...(agent === 'claude' ? ['--settings', JSON.stringify(claudeHooks(root, role))] : []), ...(model ? ['--model', model] : []),
-    ...(effort ? [agent === 'claude' ? '--effort' : '--thinking', effort] : []), '--append-system-prompt', prompt, bootstrap];
+  const args = [...(agent === 'claude' ? ['--settings', JSON.stringify(claudeHooks(root, role, home))] : []), ...(model ? ['--model', model] : []),
+    ...(effort ? [agent === 'claude' ? '--effort' : '--thinking', effort] : []), ...(agent === 'pi' && adhdMode(role, agent, home) ? ['--adhd'] : []), '--append-system-prompt', prompt, bootstrap];
   // Hooks and the Pi extension recognise the launch prompt by hash: its reply is not an unread reply.
   return { command: agent, args, env: { ...env, C2H_ROLE: role, C2H_PROJECT: root, C2H_BOOTSTRAP: createHash('sha256').update(bootstrap).digest('hex'), C2H_SESSION: randomUUID(), C2H_HOST_PID: String(process.pid) }, cwd: root };
 }
@@ -209,6 +230,18 @@ export function consoleState(root, { env = process.env } = {}) {
   }
 }
 
+// The board keeps a fixed width so the role pane gets the rest of the window (tmux scales panes with the window, so
+// the board asks again on every resize). A window too narrow for both keeps tmux's own split.
+export const BOARD_COLUMNS = 78;
+export function fitBoard({ env = process.env } = {}) {
+  const pane = env.TMUX_PANE;
+  if (!env.TMUX || !pane) return false;
+  const [view, window, width] = execFileSync('tmux', ['display-message', '-p', '-t', pane, '#{@harness_view} #{window_width} #{pane_width}'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 5000 }).trim().split(' ');
+  if (view !== 'board' || Number(width) === BOARD_COLUMNS || Number(window) < BOARD_COLUMNS + 60) return false;
+  execFileSync('tmux', ['resize-pane', '-t', pane, '-x', String(BOARD_COLUMNS)], { env, stdio: 'ignore', timeout: 5000 });
+  return true;
+}
+
 const TAB_CONDITION = '#{&&:#{@harness_role},#{@harness_console}}';
 // Server-wide root binding: Tab in a console role pane returns to the board; anywhere else Tab passes through.
 // A root Tab binding that is not the harness one is never replaced.
@@ -282,7 +315,11 @@ export function start(directory, { layout, attach = false, env = process.env, in
       const windowOptions = name => {
         tmux('set-option', '-w', '-t', `${session}:${name}`, 'remain-on-exit', 'on');
         tmux('set-option', '-w', '-t', `${session}:${name}`, 'pane-border-status', 'top');
-        tmux('set-option', '-w', '-t', `${session}:${name}`, 'pane-border-format', ' #{@harness_role}#{@harness_view} ');
+        tmux('set-option', '-w', '-t', `${session}:${name}`, 'pane-border-format', '#{?pane_active,#[reverse] ▶ #{@harness_role}#{@harness_view} #[noreverse], #{@harness_role}#{@harness_view} }');
+        // Where the user is: the active pane has a heavy accent border and a marked title, the other pane's plain text is dimmed.
+        // Styling only, so a tmux that lacks an option keeps the session.
+        for (const [option, value] of [['pane-border-lines', 'heavy'], ['pane-border-style', 'fg=#5C5C66'], ['pane-active-border-style', 'fg=#FF5FA2,bold'], ['window-style', 'fg=#6E6A75'], ['window-active-style', 'fg=terminal']])
+          try { tmux('set-option', '-w', '-t', `${session}:${name}`, option, value); } catch {}
       };
       windowOptions('agents');
       // Console: placeholder takes the first role's backstage cell, the role moves into the slot, then the board opens on the left.

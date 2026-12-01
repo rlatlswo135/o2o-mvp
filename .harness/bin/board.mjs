@@ -4,9 +4,9 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import * as runtime from './runtime.mjs';
 import { readLayout } from './layout.mjs';
-import { liveRoles, sessionName, presentRole, consoleState, tabReturn, captureRole, typeRole } from './launch.mjs';
+import { liveRoles, sessionName, presentRole, consoleState, tabReturn, fitBoard, captureRole, typeRole } from './launch.mjs';
 import { fit, columns, clean } from './terminal.mjs';
-import { renderConsole, colorMode } from './console-ui.mjs';
+import { renderConsole, colorMode, visualOrder } from './console-ui.mjs';
 import { roleAlert, roleStatus, pose, pipeline, quietTracker, stallTracker, reviveTracker } from './signals.mjs';
 import { displayUsage } from './usage.mjs';
 import { workflowLabel } from './workflow.mjs';
@@ -19,9 +19,9 @@ export function workflowHints(status) {
   const active = tasks.filter(task => ['ready', 'offered', 'running'].includes(task.status));
   const held = tasks.filter(task => ['blocked', 'waiting_user'].includes(task.status));
   const shown = active.length ? active : held;
-  const labels = { implement: '승인 범위 구현', executor_step: '검증된 자동 단계', quality: '고정 버전 검토', review: '코드 검토', plan: '계획·사용자 승인', plan_feedback: '디자인 요구 재검토', qa_feedback: 'QA 계약 준비 확인', design: '설계 준비', design_ready: '저장된 설계 인계', qa_contract: 'QA 계약 준비', qa_notify: 'QA 준비 알림 복구', complete: '완료 정리', discussion: '후속 논의 — 구현 승인 아님', unit_refactor: '단위 리팩터 — 사용자와 논의·수정', unit_return: '리팩터 회신 확인', refactor_discuss: '독립 수정안 논의', refactor_implement: '승인된 독립 수정·검증', refactor_review: '독립 수정 리뷰', refactor_decision: '독립 수정 종료 판단', refactor_cleanup: '독립 수정 정리' };
+  const labels = { implement: '승인 범위 구현', executor_step: '검증된 자동 단계', quality: '고정 버전 검토', review: '코드 검토', plan: '계획·사용자 승인', plan_feedback: '디자인 요구 재검토', design: '설계 준비', design_ready: '저장된 설계 인계', complete: '완료 정리', discussion: '후속 논의 — 구현 승인 아님', unit_refactor: '단위 리팩터 — 사용자와 논의·수정', unit_return: '리팩터 회신 확인', refactor_discuss: '독립 수정안 논의', refactor_implement: '승인된 독립 수정·검증', refactor_review: '독립 수정 리뷰', refactor_decision: '독립 수정 종료 판단', refactor_cleanup: '독립 수정 정리' };
   const automatic = { quality: '구현 완료 — 종합 검토 자동 요청', recheck: '반영 검증 — 수정 재리뷰 자동 요청', brief: '리뷰 회신 — 브리핑 후 자동 반영', apply: '계획 대비 리뷰 자동 반영', done: '검증 완료 — 자동 완료', aggregate: '저장된 보고서 종합 회신 복구' };
-  const label = task => task.kind === 'executor_step' && task.stage === 'decision' && status.roles.executor?.qa_amendment ? 'QA 테스트 수정안 — 사용자 승인 필요' : task.reason ?? (task.kind === 'executor_step' ? automatic[task.stage] : null) ?? labels[task.kind] ?? task.kind;
+  const label = task => task.reason ?? (task.kind === 'executor_step' ? automatic[task.stage] : null) ?? labels[task.kind] ?? task.kind;
   const alerts = Object.fromEntries(shown.map(task => [task.role, label(task)]));
   const reason = !active.length && held.some(task => task.status === 'blocked') ? 'blocked' : !active.length || shown.some(task => task.requires_user) ? 'workflow' : 'auto';
   return { alerts, next: active.length ? active.map(task => task.role) : ['사용자'], reason };
@@ -70,7 +70,9 @@ export function boardState(root, { env = process.env, live = () => liveRoles(roo
   let usage = null; try { usage = displayUsage(env); } catch {}
   // A finished story's result.md headline, "한 일" lines and checks for the complete screen.
   let outcome = null; if (status.phase === 'done' && status.story) try { outcome = runtime.storyOutcome(root, status.story); } catch {}
-  return { story, phase: status.phase, refactor: status.refactor, outcome, workflow: status.workflow, next: hints.next, attention: [...new Set(attention)], problems: [...new Set(problems)], stories, roles, stage, usage, diagnostics, session: sessionName(root), root };
+  // Unit progress while the executor implements unit by unit.
+  let units = null; if (story && ['implementing', 'implementation_done'].includes(status.phase)) units = runtime.unitProgress(root, story);
+  return { story, units, phase: status.phase, refactor: status.refactor, outcome, workflow: status.workflow, next: hints.next, attention: [...new Set(attention)], problems: [...new Set(problems)], stories, roles, stage, usage, diagnostics, session: sessionName(root), root };
 }
 
 // The oldest unread inbox message, named for the console's bubble edge.
@@ -94,18 +96,21 @@ export function gist(text) {
 // The activity log is re-read only when its file changes; the console polls every second.
 const replies = new Map();
 function roleSignals(root, role) {
-  let presence = null, lastReply = null, reply = null, ctx = null;
+  let presence = null, lastReply = null, reply = null, ctx = null, handoff = false;
   try { presence = runtime.liveState(root, role); } catch {}
   try { ctx = runtime.contextState(root, role)?.percent ?? null; } catch {}
   try {
     const stat = fs.statSync(path.join(root, '.harness/activity', `${role}.json`), { throwIfNoEntry: false }), key = `${root}\0${role}`, stamp = stat ? `${stat.mtimeMs}:${stat.size}` : '';
     if (replies.get(key)?.stamp !== stamp) {
-      const last = stat ? runtime.roleActivity(root, role).messages.at(-1) : null, at = last ? Date.parse(last.at) : null;
-      replies.set(key, { stamp, at, reply: last ? { text: gist(last.text), at } : null });
+      const messages = stat ? runtime.roleActivity(root, role).messages : [], last = messages.at(-1) ?? null, at = last ? Date.parse(last.at) : null;
+      // handoff: the latest reply is the first one since this role sent work to another role, so it is the hand-over note.
+      let sent = null; try { sent = last ? runtime.lastSent(root, role) : null; } catch {}
+      const before = messages.length > 1 ? Date.parse(messages.at(-2).at) : null;
+      replies.set(key, { stamp, at, reply: last ? { text: gist(last.text), at } : null, handoff: sent != null && at > sent && !(before > sent) });
     }
-    ({ at: lastReply, reply } = replies.get(key));
+    ({ at: lastReply, reply, handoff } = replies.get(key));
   } catch {}
-  return { presence, lastReply, reply, ctx };
+  return { presence, lastReply, reply, ctx, handoff };
 }
 
 export function renderBoard(state, width = 80, height = Infinity, { color = false } = {}) {
@@ -139,7 +144,7 @@ export function renderBoard(state, width = 80, height = Infinity, { color = fals
 
 // Console rows: one alert, a status label, a pose and the context per role, plus the agent, the first line of the
 // latest reply and the next inbox message. victory is the finished story whose complete screen is up, and since when.
-export function consoleModel(state, { now = Date.now(), cursor = 0, notice = null, victory = null } = {}) {
+export function consoleModel(state, { now = Date.now(), cursor = 0, notice = null, victory = null, focus = null } = {}) {
   const roles = (state.roles ?? []).map(row => {
     const alert = roleAlert(row, now);
     return { role: row.role, status: roleStatus(row, now), alert, ctx: row.ctx ?? null, pose: pose(row, alert, now), agent: row.agent ?? null, reply: row.reply?.text ? row.reply : null, mail: row.mail ?? null };
@@ -147,7 +152,7 @@ export function consoleModel(state, { now = Date.now(), cursor = 0, notice = nul
   // Once its complete screen is closed (Enter), a finished story is history and the board waits for the next one.
   const celebrating = Boolean(victory) && state.phase === 'done' && state.story === victory.story, waiting = state.phase === 'done' && !celebrating;
   return { project: state.root ?? null, story: state.story ?? null, phase: state.phase, ...(state.workflow ? { workflow: state.workflow, phaseLabel: workflowLabel(state.workflow) } : {}), waiting, next: state.next ?? [], pipeline: pipeline({ story: state.story, phase: state.phase, roles: roles.map(row => row.role), ...state.stage, waiting }),
-    problems: state.problems ?? [], notice, usage: state.usage ?? null, roles, selected: cursor,
+    problems: state.problems ?? [], notice, usage: state.usage ?? null, units: state.units ?? null, roles, selected: cursor, focus,
     // settled: the planner has turned the story into result.md and waits for the next one; settledAt: since when, in scene time.
     victory: celebrating
       ? { story: state.story, tau: Math.max(0, now - victory.at) / 1000, settled: settled(state), outcome: state.outcome ?? null,
@@ -161,8 +166,9 @@ export function reduceConsoleKey(cursor, count, key, { celebrating = false } = {
   if (key === 'r') return { cursor, action: 'refresh' };
   if (celebrating && ['return', 'enter'].includes(key)) return { cursor, action: 'dismiss' };
   if (!count) return { cursor, action: null };
-  if (key === 'down' || key === 'j') return { cursor: (cursor + 1) % count, action: 'move' };
-  if (key === 'up' || key === 'k') return { cursor: (cursor - 1 + count) % count, action: 'move' };
+  // Left/right move too: resting roles sit side by side.
+  if (key === 'down' || key === 'j' || key === 'right') return { cursor: (cursor + 1) % count, action: 'move' };
+  if (key === 'up' || key === 'k' || key === 'left') return { cursor: (cursor - 1 + count) % count, action: 'move' };
   if (['tab', 'return', 'enter'].includes(key)) return { cursor, action: 'focus' };
   return { cursor, action: null };
 }
@@ -185,7 +191,7 @@ export function notifyUser({ output = process.stdout, platform = process.platfor
   };
 }
 
-const TIMING = { frame: 100, signals: 1000, state: 5000, debounce: 200 };
+const TIMING = { frame: 100, signals: 1000, state: 5000, debounce: 200, focus: 250 };
 const TAB_TAKEN = 'Tab 복귀 키 설정 불가 · 기존 tmux 바인딩';
 
 // Left pane of the console. It never exits on its own: there is no quit key and every error becomes a notice
@@ -200,7 +206,7 @@ export async function showConsole(root, { input = process.stdin, output = proces
   const errors = {}, timers = [], wasRaw = input.isRaw, wasFlowing = input.readableFlowing === true;
   // painted: rows on screen (null: unknown), so a frame rewrites only the rows that changed. celebrated: the done story at the last refresh.
   let state = { roles: [] }, cursor = 0, painted = null, pending = null, focused = null, legacy = null, tab = null, quiet = {}, stalled = {}, finished = false, done;
-  let victory = null, celebrated;
+  let victory = null, celebrated, raised = null;
   const cleared = () => { try { return runtime.consoleView(root).cleared; } catch { return null; } };
   const completion = new Promise(resolve => { done = resolve; });
   const roles = () => state.roles.map(row => row.role);
@@ -213,7 +219,7 @@ export async function showConsole(root, { input = process.stdin, output = proces
     if (finished) return;
     const width = output.columns ?? 80, height = output.rows ?? 24, now = Date.now();
     let text;
-    try { text = renderConsole(consoleModel(state, { now, cursor, notice: notice(), victory }), width, height, { color, now }); }
+    try { text = renderConsole(consoleModel(state, { now, cursor, notice: notice(), victory, focus: focused }), width, height, { color, now }); }
     catch (error) { text = fit(`! 화면 그리기 실패 · ${error.message}`, width); }
     // Erase-then-write only the rows that changed: no full clear (no flicker) and no erase after a full-width row.
     const rows = text.split('\n'), before = painted ?? [], below = painted ? painted.length : height;
@@ -222,7 +228,8 @@ export async function showConsole(root, { input = process.stdin, output = proces
     try { if (changed) output.write(changed); } catch {}
   };
   // Resize, or the periodic state refresh, repaints every row in case something else wrote to the pane.
-  const repaint = () => { painted = null; draw(); };
+  const keepWidth = tmux.fit ?? (() => fitBoard({ env }));
+  const repaint = () => { try { keepWidth(); } catch {} painted = null; draw(); };
   const refresh = () => attempt('refresh', '상태 갱신 실패', () => {
     const next = boardState(root, { env, live });
     for (const row of next.roles) Object.assign(row, { quiet: quiet[row.role] ?? false, stalled: stalled[row.role] ?? false });
@@ -233,6 +240,9 @@ export async function showConsole(root, { input = process.stdin, output = proces
     if (!story) victory = null;
     else if (victory?.story !== story && cleared() !== story) {
       victory = { story, at: Date.now() };
+      // A finished story leaves nothing to answer: every reply up to here counts as seen, so a hand-over note from
+      // before the finish does not come back as an unread reply once the story's messages are gone.
+      for (const role of roles()) mark(role);
       if (celebrated !== undefined && story !== celebrated && env.C2KIM_NOTIFY !== 'off') try { ping(story, '스토리 완료'); } catch {}
     }
     celebrated = story;
@@ -256,11 +266,21 @@ export async function showConsole(root, { input = process.stdin, output = proces
       for (const row of state.roles) Object.assign(row, { quiet: quiet[row.role] ?? false, stalled: stalled[row.role] ?? false });
       for (const role of revive(state.roles)) if (env.C2KIM_NOTIFY !== 'off') try { ping(role, '응답 오류 · 자동 재개'); } catch {}
     });
-    try { alerts(consoleModel(state).roles); } catch {}
+    try {
+      const model = consoleModel(state).roles;
+      alerts(model);
+      // On the board, the cursor follows a role that newly needs the user, so one Tab reaches it. It never moves while the
+      // user types in a role pane, while they are moving the cursor themselves, or away from a role that also needs them.
+      const fresh = model.findIndex(row => row.alert && raised?.[row.role] !== row.alert.kind);
+      if (raised && fresh >= 0 && !focused && !pending && !victory && fresh !== cursor && !model[cursor]?.alert) { cursor = fresh; show(model[fresh].role, false); }
+      raised = Object.fromEntries(model.map(row => [row.role, row.alert?.kind ?? null]));
+    } catch {}
   };
   const show = (role, focus) => attempt('action', null, () => { present(role, focus); runtime.selectConsoleRole(root, role); });
   const onKey = (text, key = {}) => {
-    const name = key.ctrl || key.meta ? null : key.name ?? text, next = reduceConsoleKey(cursor, state.roles.length, name, { celebrating: Boolean(victory) });
+    // The cursor moves in the order the roles are drawn (active cards, then the resting strip), not in layout order.
+    let order = roles(); try { order = visualOrder(consoleModel(state).roles); } catch {}
+    const name = key.ctrl || key.meta ? null : key.name ?? text, next = reduceConsoleKey(Math.max(0, order.indexOf(roles()[cursor])), state.roles.length, name, { celebrating: Boolean(victory) });
     if (next.action === 'dismiss') {
       // Back to the roles with the planner picked: the next story starts there.
       attempt('action', '완료 확인 기록 실패', () => runtime.clearCompletion(root, victory.story));
@@ -268,12 +288,12 @@ export async function showConsole(root, { input = process.stdin, output = proces
       if (roles().includes('planner')) { cursor = roles().indexOf('planner'); show('planner', false); }
       painted = null;
     } else if (next.action === 'move') {
-      cursor = next.cursor; clearTimeout(pending);
+      cursor = Math.max(0, roles().indexOf(order[next.cursor])); clearTimeout(pending);
       const role = roles()[cursor];
       pending = setTimeout(() => { pending = null; show(role, false); draw(); }, timing.debounce);
     } else if (next.action === 'focus') {
       clearTimeout(pending); pending = null;
-      if (roles()[cursor]) show(roles()[cursor], true);
+      if (roles()[cursor]) { show(roles()[cursor], true); signals(); }
     } else if (next.action === 'refresh') { refresh(); signals(); }
     draw();
   };
@@ -288,8 +308,11 @@ export async function showConsole(root, { input = process.stdin, output = proces
     try { tab = (tmux.tab ?? (() => tabReturn({ env })))() === 'taken' ? TAB_TAKEN : null; } catch (error) { tab = `Tab 복귀 키 확인 실패 · ${error.message}`; }
     refresh();
     try { const index = roles().indexOf(runtime.consoleView(root).role); if (index >= 0) cursor = index; } catch {}
+    try { keepWidth(); } catch {}
     signals(); draw();
-    timers.push(setInterval(tick(draw), timing.frame), setInterval(tick(signals), timing.signals), setInterval(tick(refresh), timing.state));
+    // Focus is checked more often than the other signals so the board follows a Tab without a visible lag.
+    const follow = () => { if ((where().focus ?? null) !== focused) signals(); };
+    timers.push(setInterval(tick(draw), timing.frame), setInterval(tick(signals), timing.signals), setInterval(tick(refresh), timing.state), setInterval(tick(follow), timing.focus ?? 250));
     await completion;
   } finally {
     timers.forEach(clearInterval); clearTimeout(pending);

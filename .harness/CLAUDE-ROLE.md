@@ -42,9 +42,14 @@ Pi는 확장이 검토 agent를 직접 실행한다. Claude planner는 같은 �
 
 디자인 피드백 왕복 중에는 Stop 훅이 디자이너에게 자동으로 돌려보내므로 이 검토를 강제하지 않는다.
 
-### 사용자 답이 필요한 도구
+### 리뷰의 콜드 리드 — `c2h_cold_read`
 
-`c2h_qa_interview`는 `answers` 없이 부르면 `action: "ask"`와 질문 다섯 개를 돌려준다. 사용자에게 직접 묻고 받은 답으로 다시 호출한다. 답을 짐작해 채우지 않는다.
+Pi는 확장이 도구 없는 agent 두 개를 차례로 실행한다. Claude reviewer에서는 도구가 `claude -p --tools ""`로 별도의 모델 호출을 한다: 내장 도구가 모두 빠지고 빈 폴더에서 시작하므로 지시문과 입력 글 밖의 것은 읽을 수 없다. reviewer가 subagent를 직접 만들지 않는다(subagent에는 읽기 도구가 붙기 때문이다).
+
+1. `c2h_cold_read`를 `requestId`만 넣어 부른다. 한 번 호출에 agent 하나가 돌고 몇 분 걸릴 수 있으니 Bash `timeout`을 600000으로 준다.
+2. 첫 호출은 콜드 리드를 실행해 저장하고 `action: "judge_next"`를 돌려준다. 같은 인자로 다시 부르면 심판이 실행되고 `action: "prepared"`와 심판 결과가 돌아온다. 그 사이에 story.md·implementation.md를 읽지 않는다.
+3. 중간에 끊겼으면 같은 인자로 다시 부른다. 이미 저장된 단계는 다시 실행하지 않는다.
+4. `Error:`가 나오면 실행하지 못한 것이다. 원인을 사용자에게 알리고, 결과를 직접 지어 넣지 않는다.
 
 ## 3. Stop 훅 안내
 
