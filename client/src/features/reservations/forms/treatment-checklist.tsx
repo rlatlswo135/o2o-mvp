@@ -7,6 +7,7 @@ import { a11yStyles, groupStyles } from "@/shared/ui/internal/control-styles.ts"
 
 import type { ChoiceKind, TreatmentRow } from "../reservations.schema.ts";
 
+import { breakpoints } from "../../../shared/ui/breakpoints.stylex.ts";
 import { colors, controls } from "../../../shared/ui/theme.stylex.ts";
 import { AlertIcon } from "../alert-icon.tsx";
 import { formatMinutes } from "../reservations.util.ts";
@@ -149,13 +150,11 @@ export function TreatmentChecklist({
   );
 }
 
-const narrow = "@media (max-width: 719px)";
-
 const styles = stylex.create({
   group: {
     display: "flex",
     flexDirection: "column",
-    gap: "6px",
+    gap: "4px",
   },
   // legend 배치는 브라우저마다 달라 flex는 안쪽 span에 준다
   legend: {
@@ -172,12 +171,12 @@ const styles = stylex.create({
   },
   requiredMark: {
     marginLeft: "2px",
-    color: colors.accentText,
+    color: colors.danger,
   },
   count: {
     color: colors.text,
     fontSize: controls.labelFontSize,
-    fontWeight: 600,
+    fontWeight: 500,
     fontVariantNumeric: "tabular-nums",
     whiteSpace: "nowrap",
   },
@@ -199,8 +198,8 @@ const styles = stylex.create({
   // 반쯤 보이는 행으로 더 있다는 것을 알린다(넓은 화면 5.5행, 좁은 화면 4.5행)
   scroll: {
     maxHeight: {
-      default: "264px",
-      [narrow]: "216px",
+      default: "220px",
+      [breakpoints.narrow]: "216px",
     },
     overflowY: "auto",
     overscrollBehavior: "contain",
@@ -208,8 +207,11 @@ const styles = stylex.create({
   // grid라서 안의 label이 행 전체로 늘어나 행 어디를 눌러도 체크된다
   row: {
     display: "grid",
-    minHeight: "48px",
-    paddingInline: "14px",
+    minHeight: {
+      default: "40px",
+      [breakpoints.compact]: "48px",
+    },
+    paddingInline: "12px",
     borderTopWidth: {
       default: "1px",
       ":first-child": 0,
@@ -242,13 +244,14 @@ const styles = stylex.create({
     paddingBlock: "6px",
   },
   name: {
-    fontSize: "15px",
-    fontWeight: 500,
+    fontSize: "13px",
+    fontWeight: 400,
+    lineHeight: "20px",
     wordBreak: "keep-all",
     overflowWrap: "anywhere",
   },
   nameChecked: {
-    fontWeight: 600,
+    fontWeight: 500,
   },
   rowNote: {
     color: colors.textMuted,
@@ -262,7 +265,7 @@ const styles = stylex.create({
   },
   minutes: {
     color: colors.textMuted,
-    fontSize: "14px",
+    fontSize: "13px",
     fontVariantNumeric: "tabular-nums",
     whiteSpace: "nowrap",
   },
@@ -275,8 +278,11 @@ const styles = stylex.create({
   placeholder: {
     display: "flex",
     alignItems: "center",
-    minHeight: "48px",
-    paddingInline: "14px",
+    minHeight: {
+      default: "40px",
+      [breakpoints.compact]: "48px",
+    },
+    paddingInline: "12px",
     borderTopWidth: {
       default: "1px",
       ":first-child": 0,
@@ -284,12 +290,12 @@ const styles = stylex.create({
     borderTopStyle: "solid",
     borderTopColor: colors.border,
     color: colors.textMuted,
-    fontSize: "14px",
+    fontSize: "13px",
   },
   error: {
     display: "flex",
     alignItems: "flex-start",
-    gap: "6px",
+    gap: "4px",
     margin: 0,
     color: colors.danger,
     fontSize: controls.hintFontSize,

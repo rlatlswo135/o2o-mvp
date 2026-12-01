@@ -526,7 +526,7 @@ const styles = stylex.create({
   },
   noteLink: {
     color: colors.text,
-    fontWeight: 600,
+    fontWeight: 500,
     textDecoration: "underline",
   },
   endBox: {
@@ -540,13 +540,15 @@ const styles = stylex.create({
   endLabel: {
     margin: 0,
     color: colors.textMuted,
-    fontSize: controls.labelFontSize,
-    fontWeight: 600,
+    fontSize: controls.hintFontSize,
+    fontWeight: 500,
+    lineHeight: "18px",
   },
   endValue: {
     margin: 0,
-    fontSize: "15px",
-    fontWeight: 600,
+    fontSize: "16px",
+    fontWeight: 650,
+    lineHeight: "24px",
     fontVariantNumeric: "tabular-nums",
   },
   endDate: {
@@ -561,8 +563,9 @@ const styles = stylex.create({
   endWarn: {
     margin: 0,
     color: colors.warning,
-    fontSize: "15px",
+    fontSize: "13px",
     fontWeight: 500,
+    lineHeight: "20px",
   },
   // 날짜시각·소요시간 덩어리가 좁은 화면에서 갈라지지 않게 한다
   nowrap: {
@@ -571,7 +574,8 @@ const styles = stylex.create({
   endEmpty: {
     margin: 0,
     color: colors.textMuted,
-    fontSize: "15px",
+    fontSize: "13px",
     fontWeight: 400,
+    lineHeight: "20px",
   },
 });

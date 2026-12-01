@@ -246,13 +246,15 @@ const styles = stylex.create({
   },
   summaryWho: {
     margin: 0,
-    fontSize: "15px",
-    fontWeight: 600,
+    fontSize: "13px",
+    fontWeight: 650,
+    lineHeight: "20px",
     overflowWrap: "anywhere",
   },
   summaryWhen: {
     margin: 0,
-    fontSize: "15px",
+    fontSize: "13px",
+    lineHeight: "20px",
     fontVariantNumeric: "tabular-nums",
   },
   treatments: {
@@ -261,14 +263,15 @@ const styles = stylex.create({
     marginInline: 0,
     paddingLeft: "18px",
     color: colors.textMuted,
-    fontSize: controls.labelFontSize,
-    lineHeight: "20px",
+    fontSize: controls.hintFontSize,
+    lineHeight: "18px",
     overflowWrap: "anywhere",
   },
   summaryTreatment: {
     margin: 0,
     color: colors.textMuted,
-    fontSize: controls.labelFontSize,
+    fontSize: controls.hintFontSize,
+    lineHeight: "18px",
     overflowWrap: "anywhere",
   },
   nowrap: {
