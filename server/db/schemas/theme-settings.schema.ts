@@ -1,3 +1,5 @@
+import type { ThemeSetting } from '@o2o/shared/contracts';
+
 import { sql } from 'drizzle-orm';
 import { check, pgTable, smallint, text } from 'drizzle-orm/pg-core';
 
@@ -6,8 +8,8 @@ export const themeSettings = pgTable(
   'theme_settings',
   {
     id: smallint().primaryKey().default(1),
-    accent: text().notNull(),
-    base: text().notNull(),
+    accent: text().$type<ThemeSetting['accent']>().notNull(),
+    base: text().$type<ThemeSetting['base']>().notNull(),
   },
   (table) => [check('theme_settings_single_row', sql`${table.id} = 1`)],
 );
