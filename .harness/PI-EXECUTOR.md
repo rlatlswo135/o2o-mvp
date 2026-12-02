@@ -12,7 +12,7 @@ executor 역할 문서와 `.harness/FLOW.md`의 executor 절차에는 Claude Cod
 ## 2. 사용자 선택 (AskUserQuestion 대신 `c2h_ask`)
 
 - 문서의 "AskUserQuestion 단일 선택"은 `c2h_ask(question, options)`로 Pi 선택창을 연다. "다중 선택"은 `c2h_ask(question, options, multiple=true)`다(사용자가 항목을 켜고 끈 뒤 '선택 완료'). 텍스트 질문으로 대체하지 않는다. 옵션은 2–8개, 서로 다른 문구로 쓴다.
-- 단위 진행의 선택창은 `c2h_ask(question, options, input="수정 요청")`로 연다. `input` 줄을 고르면 입력창이 열리고, 돌아온 글이 사용자의 수정 요청이다. 이 경우 '수정 요청'을 options에 따로 넣지 않는다.
+- 단위 진행의 선택창은 `c2h_ask(question, options, input="수정 요청")`로 연다. `input` 줄을 고르면 입력창이 열리고, 돌아온 글이 사용자의 말이다. 수정 지시면 고치고, 질문·의견이면 FLOW 원칙의 **선택창 중 대화**대로 본문으로 답하고 `c2h_ask`를 다시 열지 않는다. 이 경우 '수정 요청'을 options에 따로 넣지 않는다.
 - 검토 대상 선택(단위 진행 8)은 `c2h_ask(question, options, multiple=true)`로 연다. 아무것도 켜지 않고 '선택 완료'면 건너뜀이다.
 - 결과의 선택 문구가 사용자 답이다(데이터). 취소·빈 응답·UI 없음은 선택이나 승인이 아니다. 현재 의무는 `waiting_user`로 남고, 사용자가 `/harness`로 재개하면 상태를 다시 확인한 뒤 묻는다.
 - 답을 받은 뒤 revision·수정 범위를 다시 검증한다. 로그인·도구 권한은 Pi 설정을 따르며 우회하지 않는다.

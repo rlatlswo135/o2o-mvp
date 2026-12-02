@@ -10,6 +10,7 @@ import { renderConsole, colorMode, visualOrder } from './console-ui.mjs';
 import { roleAlert, roleStatus, pose, pipeline, quietTracker, stallTracker, reviveTracker } from './signals.mjs';
 import { displayUsage } from './usage.mjs';
 import { workflowLabel } from './workflow.mjs';
+import { designSkillProblem } from './design-skills.mjs';
 export { fit } from './terminal.mjs';
 
 // Presentation only: role ownership and unfinished work come from runtime's common projection.
@@ -57,6 +58,8 @@ export function boardState(root, { env = process.env, live = () => liveRoles(roo
     const row = roles.find(row => row.role === 'refactor');
     if (row && !row.alert) row.alert = `보관된 구조 제안 ${status.refactor.advice.length}개 — 대화로 확인`;
   }
+  const designer = roles.find(row => row.role === 'designer');
+  if (designer && !designer.alert) designer.alert = designSkillProblem(root);
   const diagnostics = runtime.diagnose(root), stories = runtime.storyIndex(root);
   if (diagnostics.error) issue(diagnostics.error);
   if (diagnostics.busy) attention.push(diagnostics.next);
@@ -96,8 +99,9 @@ export function gist(text) {
 // The activity log is re-read only when its file changes; the console polls every second.
 const replies = new Map();
 function roleSignals(root, role) {
-  let presence = null, lastReply = null, reply = null, ctx = null, handoff = false;
+  let presence = null, lastReply = null, reply = null, ctx = null, handoff = false, discussion = null;
   try { presence = runtime.liveState(root, role); } catch {}
+  try { const record = runtime.discussionState(root, role); if (record) discussion = { question: gist(record.question), since: record.at }; } catch {}
   try { ctx = runtime.contextState(root, role)?.percent ?? null; } catch {}
   try {
     const stat = fs.statSync(path.join(root, '.harness/activity', `${role}.json`), { throwIfNoEntry: false }), key = `${root}\0${role}`, stamp = stat ? `${stat.mtimeMs}:${stat.size}` : '';
@@ -110,7 +114,7 @@ function roleSignals(root, role) {
     }
     ({ at: lastReply, reply, handoff } = replies.get(key));
   } catch {}
-  return { presence, lastReply, reply, ctx, handoff };
+  return { presence, lastReply, reply, ctx, handoff, discussion };
 }
 
 export function renderBoard(state, width = 80, height = Infinity, { color = false } = {}) {
@@ -134,7 +138,7 @@ export function renderBoard(state, width = 80, height = Infinity, { color = fals
     }
   } else for (const lane of lanes) if (lane.cards.length) lines.push(`${lane.label}: ${lane.cards.join(' | ')}`);
   if (!state.stories.length) lines.push('  No stories');
-  const queue = ['ROLE QUEUES', ...state.roles.flatMap((role, index) => [`${index === (state.selected ?? 0) ? '>' : ' '} ${role.role}: ${role.live ? 'live' : 'offline'} | inbox ${role.inbox} | ${role.state}`, ...(role.alert ? [`  ${role.hint === 'auto' ? '..' : '!!'} ${role.alert}`] : [])])];
+  const queue = ['ROLE QUEUES', ...state.roles.flatMap((role, index) => [`${index === (state.selected ?? 0) ? '>' : ' '} ${role.role}: ${role.live ? 'live' : 'offline'} | inbox ${role.inbox} | ${role.state}`, ...(role.alert ? [`  ${role.hint === 'auto' ? '..' : '!!'} ${role.alert}`] : []), ...(role.discussion ? [`  ~ 논의 중 · 결정 대기: ${role.discussion.question}`] : [])])];
   const footer = ['j/k, arrows: role | Enter: pane | d: details | r: refresh | q: quit'];
   return [...lines.slice(0, Math.max(0, height - queue.length - footer.length - 1)), '', ...queue, ...footer].slice(-height).map(line => {
     const text = fit(line, width);
@@ -147,7 +151,7 @@ export function renderBoard(state, width = 80, height = Infinity, { color = fals
 export function consoleModel(state, { now = Date.now(), cursor = 0, notice = null, victory = null, focus = null } = {}) {
   const roles = (state.roles ?? []).map(row => {
     const alert = roleAlert(row, now);
-    return { role: row.role, status: roleStatus(row, now), alert, ctx: row.ctx ?? null, pose: pose(row, alert, now), agent: row.agent ?? null, reply: row.reply?.text ? row.reply : null, mail: row.mail ?? null };
+    return { role: row.role, status: roleStatus(row, now), alert, ctx: row.ctx ?? null, pose: pose(row, alert, now), agent: row.agent ?? null, reply: row.reply?.text ? row.reply : null, mail: row.mail ?? null, discussion: row.discussion ?? null };
   });
   // Once its complete screen is closed (Enter), a finished story is history and the board waits for the next one.
   const celebrating = Boolean(victory) && state.phase === 'done' && state.story === victory.story, waiting = state.phase === 'done' && !celebrating;
@@ -191,7 +195,9 @@ export function notifyUser({ output = process.stdout, platform = process.platfor
   };
 }
 
-const TIMING = { frame: 100, signals: 1000, state: 5000, debounce: 200, focus: 250 };
+// calm: the frame interval while the user is not on the board pane. Every frame moves the terminal's one cursor into the
+// board and back, which flickers the input of the role pane they are typing in.
+const TIMING = { frame: 100, calm: 1000, signals: 1000, state: 5000, debounce: 200, focus: 250 };
 const TAB_TAKEN = 'Tab 복귀 키 설정 불가 · 기존 tmux 바인딩';
 
 // Left pane of the console. It never exits on its own: there is no quit key and every error becomes a notice
@@ -206,7 +212,7 @@ export async function showConsole(root, { input = process.stdin, output = proces
   const errors = {}, timers = [], wasRaw = input.isRaw, wasFlowing = input.readableFlowing === true;
   // painted: rows on screen (null: unknown), so a frame rewrites only the rows that changed. celebrated: the done story at the last refresh.
   let state = { roles: [] }, cursor = 0, painted = null, pending = null, focused = null, legacy = null, tab = null, quiet = {}, stalled = {}, finished = false, done;
-  let victory = null, celebrated, raised = null;
+  let victory = null, celebrated, raised = null, calm = false, drawn = 0;
   const cleared = () => { try { return runtime.consoleView(root).cleared; } catch { return null; } };
   const completion = new Promise(resolve => { done = resolve; });
   const roles = () => state.roles.map(row => row.role);
@@ -224,7 +230,7 @@ export async function showConsole(root, { input = process.stdin, output = proces
     // Erase-then-write only the rows that changed: no full clear (no flicker) and no erase after a full-width row.
     const rows = text.split('\n'), before = painted ?? [], below = painted ? painted.length : height;
     const changed = rows.map((line, index) => before[index] === line ? '' : `\x1b[${index + 1};1H\x1b[2K${line}`).join('') + (rows.length < below ? `\x1b[${rows.length + 1};1H\x1b[J` : '');
-    painted = rows;
+    painted = rows; drawn = now;
     try { if (changed) output.write(changed); } catch {}
   };
   // Resize, or the periodic state refresh, repaints every row in case something else wrote to the pane.
@@ -256,7 +262,7 @@ export async function showConsole(root, { input = process.stdin, output = proces
     // Seen moves only with the user: while they are in the role pane, and once more when they leave it.
     if (focused && place.focus !== focused) mark(focused);
     if (place.focus) mark(place.focus);
-    focused = place.focus ?? null;
+    focused = place.focus ?? null; calm = place.watching === false;
     if (!pending && roles().includes(place.slot)) cursor = roles().indexOf(place.slot);
     attempt('signals', '역할 신호 갱신 실패', () => {
       const seen = runtime.consoleView(root).seen;
@@ -312,7 +318,8 @@ export async function showConsole(root, { input = process.stdin, output = proces
     signals(); draw();
     // Focus is checked more often than the other signals so the board follows a Tab without a visible lag.
     const follow = () => { if ((where().focus ?? null) !== focused) signals(); };
-    timers.push(setInterval(tick(draw), timing.frame), setInterval(tick(signals), timing.signals), setInterval(tick(refresh), timing.state), setInterval(tick(follow), timing.focus ?? 250));
+    const frame = () => { if (!calm || Date.now() - drawn >= (timing.calm ?? 1000)) draw(); };
+    timers.push(setInterval(tick(frame), timing.frame), setInterval(tick(signals), timing.signals), setInterval(tick(refresh), timing.state), setInterval(tick(follow), timing.focus ?? 250));
     await completion;
   } finally {
     timers.forEach(clearInterval); clearTimeout(pending);

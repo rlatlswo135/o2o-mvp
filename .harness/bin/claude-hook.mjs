@@ -27,6 +27,22 @@ function outputText(value) {
   return value && typeof value === 'object' ? ['stdout', 'output', 'text', 'content'].map(key => outputText(value[key])).join('\n') : '';
 }
 
+// An AskUserQuestion answer is a choice when every answer is one of its option labels (multi-select joins labels with
+// ", "). Anything else is the user's own words: the decision stays open as a conversation (display only).
+export function questionOutcome(toolInput, response) {
+  const questions = Array.isArray(toolInput?.questions) ? toolInput.questions : [];
+  const answers = response && typeof response === 'object' && response.answers && typeof response.answers === 'object' ? response.answers : null;
+  if (!questions.length || !answers || !Object.keys(answers).length) return null;
+  const typed = questions.find(question => {
+    const answer = answers[question?.question];
+    if (typeof answer !== 'string') return false;
+    const labels = new Set((question.options ?? []).map(option => option?.label));
+    return !(labels.has(answer) || question.multiSelect && answer.split(', ').every(part => labels.has(part)));
+  });
+  return typed ? { discussion: typed.question } : { choice: true };
+}
+const firstQuestion = toolInput => (Array.isArray(toolInput?.questions) ? toolInput.questions : []).map(question => question?.question).find(text => typeof text === 'string' && text.trim());
+
 async function retry(operation, attempts = 40) {
   for (let attempt = 1; ; attempt++) {
     try { return await operation(); }
@@ -46,6 +62,7 @@ export async function recordEvent(root, role, event, input, at = Date.now()) {
     return set('working');
   }
   if (event === 'end') {
+    try { runtime.setDiscussion(root, role, null, { at, source }); } catch {}
     const owner = sessionOwner(input);
     return owner ? runtime.closeWorkSession(root, role, owner) : null;
   }
@@ -65,12 +82,22 @@ export async function recordEvent(root, role, event, input, at = Date.now()) {
       runtime.acceptWork(root, role, marker[1], marker[2], sessionOwner(input) ?? undefined);
     if (tool === 'AskUserQuestion' && (/cancelled|canceled|dismissed|user rejected|사용자.*취소/i.test(output) || input.tool_response?.answers && !Object.keys(input.tool_response.answers).length))
       holdWork(root, role, 'waiting_user', 'Native question was cancelled; wait for explicit user resume.');
+    else if (tool === 'AskUserQuestion') {
+      const result = questionOutcome(input.tool_input, input.tool_response);
+      if (result) try { runtime.setDiscussion(root, role, result.discussion ?? null, { at, source }); } catch {}
+    }
     return set('working', { tool });
   }
   if (event === 'permission') return set('native', { tool });
   if (event === 'notify') return NATIVE.includes(input.notification_type) ? set('native') : input.notification_type === 'idle_prompt' ? set('idle') : null;
   if (event === 'tool-failure') {
     holdWork(root, role, 'waiting_user', 'Tool permission or execution failed; explicit resume must recheck it.');
+    // "Chat about this" rejects the dialog with a request to clarify: a conversation, not a cancel.
+    const question = firstQuestion(input.tool_input);
+    if (tool === 'AskUserQuestion' && question && /clarify/i.test([input.error, outputText(input.tool_response)].map(String).join('\n'))) {
+      try { runtime.setDiscussion(root, role, question, { at, source }); } catch {}
+      return set('working', { tool });
+    }
     return set('native', { tool });
   }
   if (event === 'failure') { holdWork(root, role, 'ready', 'Provider response failed; reuse the same unfinished scope.'); return set('failed'); }
@@ -112,8 +139,13 @@ async function roleHook(root, role, event, input) {
 async function waiterHook(root, role, input) {
   if (input.stop_hook_active === true) return;
   for (let tries = 0; tries < 12; tries++) { if (runtime.waiterAlive(root, role)) return; await sleep(250); }
-  const check = role === 'executor' ? 'resume executor' : `next ${role}`;
-  process.stdout.write(JSON.stringify({ decision: 'block', reason: `대기(waiter)가 열려 있지 않다. 이대로 끝나면 이 역할에 오는 요청을 받지 못한다. node .harness/bin/c2h.mjs ${check} 로 남은 요청부터 확인해 처리하고, 끝나면 node .harness/bin/c2h.mjs listen ${role} --timeout 0 을 Bash run_in_background: true로 하나 연 뒤 대기한다. 사용자에게 받은 다른 지시는 그대로 이어간다.` }) + '\n');
+  const check = role === 'executor' ? 'resume executor' : `next ${role}`, listen = `node .harness/bin/c2h.mjs listen ${role} --timeout 0 을 Bash run_in_background: true로 하나 연 뒤`;
+  // A turn that ended on the user's question or a "Chat about this" waits for the user: reopening the work would bury it.
+  let discussing = false; try { discussing = Boolean(runtime.discussionState(root, role)); } catch {}
+  const reason = discussing
+    ? `대기(waiter)가 열려 있지 않다. 지금은 사용자와 논의 중이다: ${listen} 바로 멈추고 사용자의 다음 말을 기다린다. 남은 요청을 처리하거나 선택창을 다시 열지 않는다.`
+    : `대기(waiter)가 열려 있지 않다. 이대로 끝나면 이 역할에 오는 요청을 받지 못한다. node .harness/bin/c2h.mjs ${check} 로 남은 요청부터 확인해 처리하고, 끝나면 ${listen} 대기한다. 사용자에게 받은 다른 지시는 그대로 이어간다.`;
+  process.stdout.write(JSON.stringify({ decision: 'block', reason }) + '\n');
 }
 
 async function main() {

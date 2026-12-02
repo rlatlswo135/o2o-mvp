@@ -11,8 +11,11 @@ export function roleAlert(row, now = Date.now()) {
   const presence = row.presence, alert = (kind, since) => ({ kind, badge: BADGES[kind], since });
   if (!row.live) return alert('stop');
   if (row.hint === 'blocked' || row.work?.status === 'blocked') return alert('stop');
-  if (row.work?.status === 'waiting_user') return alert('choice');
   if (presence?.state === 'failed') return alert('stop', presence.at);
+  // The user is talking the open decision through in that pane: the calm "논의 중" line says so, so neither the held
+  // work nor each new reply raises an alarm. An open dialog or a stop still does.
+  if (row.discussion && presence?.state !== 'native' && !(presence?.state === 'working' && row.quiet)) return null;
+  if (row.work?.status === 'waiting_user') return alert('choice');
   if (presence?.state === 'working' && row.quiet) return alert('stop', presence.at);
   if (presence?.state === 'native') return alert('choice', presence.at);
   // An automatic step needs no choice; a role resting there past the hand-off between turns has stalled.
@@ -30,6 +33,7 @@ export function roleStatus(row, now = Date.now()) {
   if (presence?.state === 'working') return presence.tool ? `작업 중 · ${presence.tool}` : '작업 중';
   if (presence?.state === 'native') return '선택 창 열림';
   if (presence?.state === 'failed') return '응답 오류';
+  if (row.discussion) return `논의 중 · ${elapsed(row.discussion.since, now)}`;
   if (row.work?.status === 'waiting_user') return '사용자 재개 대기';
   if (row.work?.status === 'waiting_dependency') return '선행 작업 대기';
   if (presence?.state === 'idle' && now - presence.at > SLEEP) return `휴식 · ${elapsed(presence.at, now)}`;
@@ -44,7 +48,8 @@ export function pose(row, alert, now = Date.now()) {
   if (presence?.state === 'working' && row.quiet) return 'quiet';
   if (alert) return 'alert';
   if (presence?.state === 'working') return 'working';
-  if (presence?.state === 'idle' && now - presence.at > SLEEP) return 'sleeping';
+  // A role talking an open decision through with the user is not resting, however long the user takes to answer.
+  if (presence?.state === 'idle' && now - presence.at > SLEEP && !row.discussion) return 'sleeping';
   return 'idle';
 }
 

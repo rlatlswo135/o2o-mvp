@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="ko" data-accent="indigo" data-base="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S037 설계 — 설정 화면(테마)</title>
+<style>
+/*
+ * 디자인 뼈대 — preview.html의 <style> 맨 위에 그대로 붙여 넣어 쓴다.
+ * 이 파일은 프로젝트 소유다. 제품 방향: "촘촘한 목록"(.harness/design/DESIGN.md).
+ *
+ * 규칙
+ * - 색과 글꼴은 아래 역할 변수로만 쓴다. 화면 CSS에 색 값(#hex, rgb)이나 글꼴 이름을 직접 쓰지 않는다.
+ * - 간격·글자 크기·모서리·컨트롤 높이는 아래 단계에서만 고른다. 단계 밖의 값을 만들지 않는다.
+ * - 색은 두 축이다. 바탕 축([data-base])은 바탕·패널·경계·글자·오버레이·그림자를, 포인트 축([data-accent])은 포인트 색 계열만 바꾼다.
+ *   오류·경고·성공은 어느 축에도 속하지 않는다. 간격·크기·모서리는 축과 무관하다.
+ * - 제품 코드의 대응 이름은 client/src/shared/ui/theme.stylex.ts에 있다(대응 표는 DESIGN.md).
+ */
+
+:root {
+  /* 간격: 4의 배수 단계 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* 글자 크기 / 줄 높이: 업무 화면은 xs·sm·md 세 단계만 쓴다 */
+  --text-xs: 12px;   /* 표 머리·보조 설명·안내 */
+  --text-sm: 13px;   /* 본문·표·버튼 */
+  --text-md: 16px;   /* 대화상자 제목·입력 글자(iOS 확대 방지) */
+  --text-lg: 20px;   /* 페이지 제목(h1)만 */
+  --text-xl: 24px;
+  --text-2xl: 32px;  /* 로그인 같은 단독 화면의 큰 제목 */
+  --leading-tight: 1.25;
+  --leading-normal: 1.55;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-bold: 650;
+
+  /* 모서리·경계·그림자 */
+  --radius-sm: 4px;  /* 버튼·입력·배지·메뉴 항목 */
+  --radius-md: 4px;
+  --radius-lg: 8px;  /* 대화상자·토스트·카드 */
+  --border-width: 1px;
+  --shadow-1: none;
+  --shadow-2: 0 8px 24px color-mix(in srgb, var(--color-text) 14%, transparent);  /* 대화상자·토스트만 */
+
+  /* 컨트롤 높이: 1024px 미만(터치)에서는 아래 @media가 키운다 */
+  --control-h: 32px;     /* 버튼 */
+  --control-h-sm: 28px;  /* 표 안 버튼·페이지 크기·페이지 이동 */
+  --input-h: 40px;       /* 입력 */
+  --row-h: 40px;         /* 표 행 */
+  --nav-h: 32px;         /* 메뉴 항목 */
+
+  /* 글꼴 */
+  --font-body: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font-heading: var(--font-body);
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* 바탕 축 — 기본 paper */
+  --color-bg: #f6f6f7;             /* 페이지 바탕·옆 메뉴·표 머리 */
+  --color-surface: #ffffff;        /* 본문 영역·패널·입력 바탕 */
+  --color-surface-2: #eeeef0;      /* 눌린 영역·hover·안내 상자·배지 */
+  --color-border: #dedee2;         /* 구분선·버튼 경계 */
+  --color-border-strong: #8b8b94;  /* 입력 경계(바탕과 3:1 이상) */
+  --color-text: #18181b;
+  --color-text-2: #5a5a63;         /* 보조 글자 */
+  --color-text-3: #8b8b94;         /* 자리 표시·비활성 */
+  --color-overlay: color-mix(in srgb, var(--color-text) 42%, transparent);
+
+  /* 포인트 축 — 기본 indigo */
+  --color-accent: #4b47d6;         /* 주 버튼 채움·활성 메뉴 띠·브랜드 마크·포인트 색 글자 */
+  --color-accent-hover: #413db8;
+  --color-accent-text: #ffffff;    /* 포인트 색 위의 글자 */
+  --color-accent-soft: #e9e8fb;    /* 활성 메뉴 바탕 */
+  --color-focus: var(--color-accent);
+
+  /* 고정 — 축과 무관 */
+  --color-success: #1f6f43;
+  --color-success-soft: #e7f2ea;
+  --color-warning: #8a5200;
+  --color-warning-soft: #fcf1dc;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fdf0ee;
+  --color-danger-border: #f0c3bd;
+}
+
+@media (max-width: 1023px) {
+  :root { --control-h: 40px; --control-h-sm: 36px; --input-h: 44px; --row-h: 48px; --nav-h: 44px; }
+}
+
+/* 바탕 선택지 3개 */
+[data-base="paper"] { --color-bg: #f6f6f7; --color-surface: #ffffff; --color-surface-2: #eeeef0; --color-border: #dedee2; --color-border-strong: #8b8b94; --color-text: #18181b; --color-text-2: #5a5a63; --color-text-3: #8b8b94; }
+[data-base="cream"] { --color-bg: #f7f3ec; --color-surface: #fffdf8; --color-surface-2: #efe8dd; --color-border: #e2d8c9; --color-border-strong: #9a8c7a; --color-text: #231c15; --color-text-2: #655848; --color-text-3: #9a8c7a; }
+[data-base="mist"]  { --color-bg: #eff3f5; --color-surface: #fbfcfd; --color-surface-2: #e3eaee; --color-border: #d2dce2; --color-border-strong: #7f8d99; --color-text: #14202a; --color-text-2: #4d5c69; --color-text-3: #7f8d99; }
+
+/* 포인트 선택지 6개 */
+[data-accent="indigo"]     { --color-accent: #4b47d6; --color-accent-hover: #413db8; --color-accent-text: #ffffff; --color-accent-soft: #e9e8fb; }
+[data-accent="teal"]       { --color-accent: #0b6e69; --color-accent-hover: #095f5a; --color-accent-text: #ffffff; --color-accent-soft: #dcf0ee; }
+[data-accent="terracotta"] { --color-accent: #ad3f1b; --color-accent-hover: #953617; --color-accent-text: #ffffff; --color-accent-soft: #f9e4db; }
+[data-accent="plum"]       { --color-accent: #8c2f6b; --color-accent-hover: #78285c; --color-accent-text: #ffffff; --color-accent-soft: #f5e1ee; }
+[data-accent="forest"]     { --color-accent: #2e6a3c; --color-accent-hover: #285b34; --color-accent-text: #ffffff; --color-accent-soft: #e0efe3; }
+[data-accent="graphite"]   { --color-accent: #2b2e34; --color-accent-hover: #25282d; --color-accent-text: #ffffff; --color-accent-soft: #e6e7ea; }
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: var(--weight-normal) var(--text-sm) / var(--leading-normal) var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { margin: 0; font-family: var(--font-heading); font-size: var(--text-md); line-height: var(--leading-tight); font-weight: var(--weight-bold); }
+p { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+/*
+ * 시안 확인용 축 전환 — preview.html에 그대로 둔다(제품 화면의 일부가 아니다).
+ * 어두움·넓은 글꼴 테마 대신 포인트×바탕 조합으로 확인한다. 최소한 기본(indigo+paper)과
+ * 대비가 가장 낮은 조합(terracotta+mist)에서 읽히는지 본다.
+ *   <div class="preview-themes">
+ *     <button onclick="document.documentElement.dataset.accent='terracotta'">테라코타</button>
+ *     <button onclick="document.documentElement.dataset.base='mist'">미스트</button>
+ *     <button onclick="delete document.documentElement.dataset.accent; delete document.documentElement.dataset.base">기본</button>
+ *   </div>
+ */
+.preview-themes { position: fixed; right: var(--space-3); bottom: var(--space-3); display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); font-size: var(--text-xs); z-index: 9999; }
+.preview-themes button { padding: var(--space-1) var(--space-2); background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer; color: var(--color-text-2); }
+.preview-themes button:hover { background: var(--color-surface-2); color: var(--color-text); }
+
+/* ───── 공통 틀 (client/src/routes/_app.tsx) ───── */
+.shell { display: grid; grid-template-columns: 208px minmax(0, 1fr); min-height: 100dvh; }
+.side { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--space-5); height: 100dvh; padding: var(--space-4) var(--space-3); border-right: var(--border-width) solid var(--color-border); }
+.brand { display: inline-flex; align-items: center; gap: var(--space-2); padding-inline: var(--space-2); font-weight: var(--weight-bold); letter-spacing: 0.06em; }
+.brand i { width: 20px; height: 20px; border-radius: var(--radius-sm); background: var(--color-accent); }
+.nav { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.nav a { display: flex; flex-shrink: 0; align-items: center; height: var(--nav-h); padding-inline: var(--space-2); border-radius: var(--radius-sm); color: var(--color-text-2); font-weight: var(--weight-medium); text-decoration: none; white-space: nowrap; }
+.nav a:hover { background: var(--color-surface-2); color: var(--color-text); }
+.nav a[aria-current] { background: var(--color-accent-soft); box-shadow: inset 2px 0 0 var(--color-accent); color: var(--color-text); font-weight: var(--weight-bold); }
+.chip { display: inline-flex; align-items: center; gap: var(--space-2); margin-top: auto; padding-inline: var(--space-2); color: var(--color-text-2); font-size: var(--text-xs); white-space: nowrap; }
+.chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-warning); }
+.main { display: flex; flex-direction: column; min-width: 0; background: var(--color-surface); }
+::selection { background: var(--color-accent-soft); color: var(--color-text); }
+
+/* ───── 공용 컨트롤 (shared/ui/button) ───── */
+.btn { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--control-h); padding-inline: var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: 1.2; white-space: nowrap; cursor: pointer; }
+.btn:hover { background: var(--color-surface-2); }
+.btn.primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-accent-text); font-weight: var(--weight-bold); }
+.btn.primary:hover { border-color: var(--color-accent-hover); background: var(--color-accent-hover); }
+.btn:disabled, .btn.primary:disabled { border-color: var(--color-border); background: var(--color-surface-2); color: var(--color-text-3); cursor: not-allowed; }
+.btn[aria-busy="true"] { cursor: progress; opacity: 0.8; }
+.spin { width: var(--space-3); height: var(--space-3); border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.vh { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ───── 페이지 머리말 (DataTable.PageHeader와 같은 막대. 건수·주 버튼 없음) ───── */
+.ph { display: flex; align-items: center; gap: var(--space-2) var(--space-3); min-height: var(--space-8); padding: var(--space-4) var(--space-5); border-bottom: var(--border-width) solid var(--color-border); }
+.ph h1 { align-self: baseline; margin-block: var(--space-1); font-size: var(--text-lg); line-height: 24px; white-space: nowrap; }
+.ph .desc { flex: 1 1 0; align-self: baseline; min-width: 0; overflow: hidden; color: var(--color-text-2); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ───── 설정 묶음과 설정 줄 (새 패턴) ───── */
+.set { max-width: 720px; padding: var(--space-5) var(--space-5) var(--space-6); }
+.set-h { font-size: var(--text-sm); line-height: 20px; }
+.set-h2 { margin-top: var(--space-6); font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: 20px; }
+.srow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); padding-block: var(--space-4); border-bottom: var(--border-width) solid var(--color-border); }
+.set-h2 + .srow { margin-top: var(--space-2); border-top: var(--border-width) solid var(--color-border); }
+.srow.foot { border-bottom: 0; }
+.lab { display: flex; flex-direction: column; min-width: 0; }
+.lab .name { font-weight: var(--weight-medium); line-height: 20px; }
+.lab .desc { color: var(--color-text-2); font-size: var(--text-xs); line-height: 18px; }
+.status { min-width: 0; color: var(--color-text-2); font-size: var(--text-xs); line-height: 18px; }
+.status.dirty { color: var(--color-text); font-weight: var(--weight-medium); }
+.status.err { display: flex; align-items: flex-start; gap: var(--space-1); color: var(--color-danger); font-weight: var(--weight-medium); }
+.status.err svg { flex-shrink: 0; margin-top: 2px; }
+
+/* 색 견본: 자기 요소에 data-accent / data-base를 달아 그 선택지의 값을 그대로 읽는다 */
+.sw { position: relative; display: inline-flex; flex-shrink: 0; width: var(--space-4); height: var(--space-4); border-radius: var(--radius-sm); }
+.sw[data-accent] { background: var(--color-accent); }
+.sw[data-base] { border: var(--border-width) solid var(--color-border-strong); background: var(--color-bg); }
+.sw[data-base]::before { content: ""; position: absolute; inset: 0 0 0 40%; border-left: var(--border-width) solid var(--color-border); background: var(--color-surface); }
+
+/* 추천 조합 타일 */
+.grp { margin: var(--space-4) 0 0; padding: 0; border: 0; min-width: 0; }
+.grp legend { padding: 0; font-weight: var(--weight-medium); line-height: 20px; }
+.grp .desc { color: var(--color-text-2); font-size: var(--text-xs); line-height: 18px; }
+.tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
+.tile { display: flex; flex-direction: column; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); overflow: hidden; cursor: pointer; }
+.tile:hover { border-color: var(--color-border-strong); }
+.tile:has(input:checked) { border-color: var(--color-text); box-shadow: 0 0 0 1px var(--color-text); }
+.tile:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.mini { display: grid; grid-template-columns: var(--space-5) minmax(0, 1fr); height: var(--space-8); background: var(--color-bg); border-bottom: var(--border-width) solid var(--color-border); }
+.mini .m-side { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) var(--space-1); border-right: var(--border-width) solid var(--color-border); }
+.mini .m-side i { height: var(--space-1); border-radius: 2px; background: var(--color-border); }
+.mini .m-side i.cur { background: var(--color-accent); }
+.mini .m-main { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); background: var(--color-surface); }
+.mini .m-main i { height: var(--space-1); border-radius: 2px; background: var(--color-text-3); }
+.mini .m-main i.t { width: 40%; background: var(--color-text); }
+.mini .m-main i.s { width: 80%; }
+.mini .m-main i.b { align-self: flex-end; width: var(--space-5); height: var(--space-3); margin-top: auto; border-radius: 2px; background: var(--color-accent); }
+.tile .cap { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control-h); padding-inline: var(--space-2); font-size: var(--text-xs); white-space: nowrap; }
+.tile .dot { flex-shrink: 0; width: var(--space-3); height: var(--space-3); border: var(--border-width) solid var(--color-border-strong); border-radius: 50%; }
+.tile input:checked ~ .cap { font-weight: var(--weight-bold); }
+.tile input:checked ~ .cap .dot { border: var(--space-1) solid var(--color-text); }
+fieldset:disabled .tile, fieldset:disabled label { opacity: 0.5; cursor: not-allowed; }
+
+/* 직접 고르기: 누르면 그 자리에 뜨는 목록 */
+.pick-wrap { position: relative; flex-shrink: 0; }
+.pick { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 144px; min-height: var(--control-h); padding-inline: var(--space-2); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); font-weight: var(--weight-medium); cursor: pointer; }
+.pick:hover { background: var(--color-surface-2); }
+.pick:disabled { border-color: var(--color-border); background: var(--color-surface-2); color: var(--color-text-3); cursor: not-allowed; }
+.pick .chev { display: inline-flex; margin-inline-start: auto; color: var(--color-text-2); }
+.pop { position: absolute; top: calc(100% + var(--space-1)); right: 0; z-index: 5; display: none; width: 208px; margin: 0; padding: var(--space-1); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-2); }
+.pop.open { display: block; }
+.pop label { display: flex; align-items: center; gap: var(--space-2); min-height: var(--nav-h); padding-inline: var(--space-2); border-radius: var(--radius-sm); cursor: pointer; }
+.pop label:hover { background: var(--color-surface-2); }
+.pop .tick { display: inline-flex; margin-inline-start: auto; opacity: 0; }
+.pop input:checked ~ .nm { font-weight: var(--weight-bold); }
+.pop input:checked ~ .tick { opacity: 1; }
+.pop label:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+
+/* ───── 조회 실패 (shared/ui/error-state) ───── */
+.state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-6) var(--space-5); }
+.state .tag { color: var(--color-danger); font-size: var(--text-xs); font-weight: var(--weight-bold); line-height: 18px; }
+.state .msg { line-height: 20px; }
+.state .btn { margin-top: var(--space-3); }
+.state .sub2 { color: var(--color-text-2); font-size: var(--text-xs); line-height: 18px; }
+
+/* ───── 토스트 (shared/ui/toast) ───── */
+.toast { position: fixed; right: var(--space-4); bottom: var(--space-4); display: none; align-items: center; min-height: var(--space-7); padding: var(--space-3) var(--space-4); border: var(--border-width) solid var(--color-border); border-left: 3px solid var(--color-success); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-2); font-weight: var(--weight-medium); }
+.toast.on { display: flex; }
+
+@media (max-width: 1023px) {
+  .shell { display: flex; flex-direction: column; }
+  .side { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3); height: auto; padding: var(--space-3) var(--space-4) 0; border-right: 0; border-bottom: var(--border-width) solid var(--color-border); }
+  .brand { padding-inline: 0; }
+  .chip { grid-row: 1; grid-column: 2; margin-top: 0; padding-inline: 0; }
+  .nav { flex-direction: row; gap: 0; grid-column: 1 / -1; overflow-x: auto; }
+  .nav a { padding-inline: var(--space-4); border-radius: 0; }
+  .nav a[aria-current] { background: none; box-shadow: inset 0 -2px 0 var(--color-accent); }
+  .main { flex-grow: 1; }
+  .ph { flex-wrap: wrap; padding: var(--space-3) var(--space-4); }
+  .ph h1 { margin-block: 0; }
+  .ph .desc { flex-basis: 100%; order: 1; overflow: visible; white-space: normal; }
+  .set { padding: var(--space-4) var(--space-4) var(--space-6); }
+  .state { padding: var(--space-5) var(--space-4); }
+}
+@media (max-width: 719px) {
+  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pick { min-width: 128px; }
+  .toast { left: var(--space-4); }
+}
+
+/* ───── 설계 확인 틀 (제품 화면의 일부가 아니다) ───── */
+.pv { display: none; }
+html:not(.frame) .pv { display: block; }
+html:not(.frame) #screen { display: none; }
+html.frame .preview-themes { display: none; }
+.pv-bar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-5); border-bottom: var(--border-width) solid var(--color-border); background: var(--color-surface); }
+.pv-bar h2 { font-size: var(--text-sm); }
+.pv-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.pv-tabs button { min-height: var(--control-h); padding-inline: var(--space-3); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text-2); font-weight: var(--weight-medium); cursor: pointer; }
+.pv-tabs button[aria-pressed="true"] { border-color: var(--color-text); color: var(--color-text); font-weight: var(--weight-bold); }
+.pv-note { max-width: 960px; padding: var(--space-3) var(--space-5) 0; color: var(--color-text-2); }
+.pv-stage { display: grid; grid-template-columns: minmax(0, 1fr) 362px; gap: var(--space-5); align-items: start; padding: var(--space-4) var(--space-5) var(--space-8); }
+.pv-stage figure { min-width: 0; max-width: 1282px; margin: 0; }
+.pv-stage figcaption { margin-bottom: var(--space-2); color: var(--color-text-2); font-size: var(--text-xs); }
+.pv-fit { overflow: hidden; border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-lg); background: var(--color-surface); }
+.pv-fit iframe { display: block; border: 0; transform-origin: 0 0; }
+@media (max-width: 899px) { .pv-stage { grid-template-columns: minmax(0, 1fr); } .pv-stage .pv-phone { max-width: 362px; } }
+</style>
+</head>
+<body>
+
+<div class="pv">
+  <div class="pv-bar">
+    <h2>S037 설계 — 설정 화면(테마)</h2>
+    <div class="pv-tabs" id="pv-tabs" role="group" aria-label="상태 선택"></div>
+  </div>
+  <p class="pv-note" id="pv-note"></p>
+  <div class="pv-stage">
+    <figure>
+      <figcaption>넓은 화면 1280px (창이 좁으면 축소해서 보여준다) · 색을 눌러 보면 두 화면이 함께 바뀐다</figcaption>
+      <div class="pv-fit" id="pv-wide"><iframe id="f-wide" title="1280px 화면" width="1280" height="720"></iframe></div>
+    </figure>
+    <figure class="pv-phone">
+      <figcaption>휴대폰 360px</figcaption>
+      <div class="pv-fit"><iframe id="f-phone" title="360px 화면" width="360" height="720"></iframe></div>
+    </figure>
+  </div>
+</div>
+
+<!-- 고른 안: 추천 조합 + 직접 고르기 -->
+<div id="screen" class="shell" data-variant="mix"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const accents = [["indigo", "인디고"], ["teal", "틸"], ["terracotta", "테라코타"], ["plum", "플럼"], ["forest", "포레스트"], ["graphite", "그래파이트"]];
+const bases = [["paper", "페이퍼"], ["cream", "크림"], ["mist", "미스트"]];
+const axes = {
+  accent: { label: "포인트 색", desc: "주 버튼·현재 메뉴·포커스 표시에 쓰여요.", list: accents },
+  base: { label: "바탕 색", desc: "페이지 바탕·패널·경계선·글자색이 함께 바뀌어요.", list: bases },
+};
+// 추천 조합: 저장되는 값은 여전히 포인트 id + 바탕 id 한 쌍이다
+const presets = [["indigo", "paper", "기본"], ["terracotta", "cream", "따뜻한 살롱"], ["forest", "cream", "숲"], ["teal", "mist", "물빛"], ["plum", "paper", "플럼"], ["graphite", "mist", "모노"]];
+const nameOf = (axis, id) => axes[axis].list.find(([key]) => key === id)[1];
+
+const svg = (d, size = 16) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">${d}</svg>`;
+const check = svg(`<path d="M3.5 8.5l3 3 6-7"/>`);
+const chevron = svg(`<path d="M4 6l4 4 4-4"/>`);
+const alertIcon = svg(`<circle cx="8" cy="8" r="6.25"/><path d="M8 4.75v3.75M8 11.1v.15"/>`, 14);
+
+const header = `
+  <div class="ph">
+    <h1>설정</h1>
+    <p class="desc">샵 화면의 색을 골라요. 저장하면 다른 기기에서도 같은 색으로 열려요.</p>
+  </div>`;
+
+const pickRow = (axis) => `
+  <div class="srow">
+    <div class="lab"><span class="name" id="l-${axis}">${axes[axis].label}</span><span class="desc">${axes[axis].desc}</span></div>
+    <div class="pick-wrap">
+      <button type="button" class="pick" data-open="${axis}" aria-haspopup="true" aria-expanded="false" aria-labelledby="l-${axis} l-${axis}-now">
+        <span class="sw" data-cur="${axis}"></span><span id="l-${axis}-now" data-cur-name="${axis}"></span><span class="chev">${chevron}</span>
+      </button>
+      <fieldset class="pop" data-pop="${axis}" role="radiogroup" aria-labelledby="l-${axis}">
+        ${axes[axis].list.map(([id, name]) => `<label><input class="vh" type="radio" name="${axis}" value="${id}"><span class="sw" data-${axis}="${id}"></span><span class="nm">${name}</span><span class="tick">${check}</span></label>`).join("")}
+      </fieldset>
+    </div>
+  </div>`;
+
+// DOM 순서 = 탭 순서: 추천 조합 → 포인트 색 → 바탕 색 → 저장
+const form = `
+  <section class="set" aria-labelledby="h-theme">
+    <h2 class="set-h" id="h-theme">테마</h2>
+    <fieldset class="grp">
+      <legend>추천 조합</legend>
+      <p class="desc">바탕과 포인트를 어울리게 묶어 두었어요. 누르면 둘이 함께 바뀌어요.</p>
+      <div class="tiles">
+        ${presets.map(([accent, base, name]) => `<label class="tile"><input class="vh" type="radio" name="preset" value="${accent}+${base}">
+          <span class="mini" data-accent="${accent}" data-base="${base}" aria-hidden="true"><span class="m-side"><i class="cur"></i><i></i><i></i></span><span class="m-main"><i class="t"></i><i class="s"></i><i class="b"></i></span></span>
+          <span class="cap"><span class="dot"></span>${name}<span class="vh"> (${nameOf("accent", accent)} · ${nameOf("base", base)})</span></span></label>`).join("")}
+      </div>
+    </fieldset>
+    <h3 class="set-h2">직접 고르기</h3>
+    ${pickRow("accent")}${pickRow("base")}
+    <div class="srow foot"><span class="status" data-status aria-live="polite"></span><button type="button" class="btn primary" data-save disabled>저장</button></div>
+  </section>`;
+
+const failed = (retrying) => `
+  <div class="state">
+    <span class="tag">불러오기 실패</span>
+    <p class="msg">테마를 불러오지 못했어요.</p>
+    <button type="button" class="btn" ${retrying ? `aria-busy="true"><span class="spin" aria-hidden="true"></span>다시 시도 중` : `>다시 시도`}</button>
+    ${retrying ? `<span class="sub2">다시 불러오는 중이에요.</span>` : ""}
+  </div>`;
+
+const screens = {
+  saved: { tab: "기본(저장된 색)", note: "저장된 색 그대로. 저장은 비활성이고 '저장된 색을 쓰고 있어요.'가 보인다. 타일이나 줄을 실제로 눌러 볼 수 있다." },
+  dirty: { tab: "추천 조합 고름", pick: ["terracotta", "cream"], note: "추천 조합 '따뜻한 살롱'을 누른 직후. 요청 없이 앱 전체가 바로 바뀌고, 아래 두 줄 값도 함께 바뀌고, 저장이 켜진다." },
+  custom: { tab: "직접 고름(목록 열림)", pick: ["terracotta", "mist"], open: "accent", note: "추천에 없는 조합(테라코타 + 미스트). 타일은 아무것도 선택되지 않는다. 목록은 고른 뒤에도 열려 있어 여러 색을 이어서 눌러 볼 수 있고, 바깥을 누르거나 Esc로 닫는다." },
+  saving: { tab: "저장 중", pick: ["terracotta", "mist"], mode: "saving", note: "응답이 올 때까지 저장 버튼은 진행 중 표시와 함께 막히고 타일·두 줄도 막힌다." },
+  saveError: { tab: "저장 실패", pick: ["terracotta", "mist"], mode: "saveError", note: "저장 버튼 왼쪽에 오류 안내. 고른 색(미리 보기)은 그대로이고 저장을 다시 누를 수 있다." },
+  loadError: { tab: "불러오기 실패", html: failed(false), note: "앱을 열 때 서버 값을 못 받은 경우. 색 고르기 대신 오류 상태와 다시 시도만 보인다(화면 색은 이 기기의 마지막 색)." },
+  retrying: { tab: "다시 시도 중", html: failed(true), note: "다시 시도에는 한도가 없고 버튼이 진행 중임을 보인다. 성공하면 서버 색이 입혀지고 색 고르기가 나타난다." },
+};
+
+const shell = (html) => `
+  <header class="side">
+    <span class="brand"><i aria-hidden="true"></i>O2O</span>
+    <nav class="nav" aria-label="주요 메뉴"><a href="#">고객</a><a href="#">시술</a><a href="#">예약</a><a href="#" aria-current="page">설정</a></nav>
+    <span class="chip"><i aria-hidden="true"></i>로그인 연결 전</span>
+  </header>
+  <main class="main">${header}${html}</main>`;
+
+const params = new URLSearchParams(location.search);
+const root = document.documentElement;
+
+if (params.has("frame")) {
+  // ── 화면 하나: 색을 누르면 바로 입히고, 저장된 색과 다를 때만 저장이 켜진다
+  root.classList.add("frame");
+  const screen = screens[params.get("frame")] || screens.saved;
+  const el = document.getElementById("screen");
+  el.innerHTML = shell(screen.html || form);
+
+  let saved = { accent: "indigo", base: "paper" };
+  let pick = screen.pick ? { accent: screen.pick[0], base: screen.pick[1] } : { ...saved };
+  let mode = screen.mode || "";
+  const toast = document.getElementById("toast");
+  const saveBtn = el.querySelector("[data-save]");
+  const status = el.querySelector("[data-status]");
+
+  const paint = () => {
+    root.dataset.accent = pick.accent;
+    root.dataset.base = pick.base;
+    if (!saveBtn) return;
+    for (const axis of ["accent", "base"]) {
+      el.querySelectorAll(`input[name="${axis}"]`).forEach((input) => { input.checked = input.value === pick[axis]; });
+      el.querySelectorAll(`[data-cur="${axis}"]`).forEach((node) => { node.setAttribute(`data-${axis}`, pick[axis]); });
+      el.querySelectorAll(`[data-cur-name="${axis}"]`).forEach((node) => { node.textContent = nameOf(axis, pick[axis]); });
+    }
+    el.querySelectorAll('input[name="preset"]').forEach((input) => { input.checked = input.value === `${pick.accent}+${pick.base}`; });
+    const dirty = pick.accent !== saved.accent || pick.base !== saved.base;
+    const saving = mode === "saving";
+    el.querySelectorAll("fieldset").forEach((group) => { group.disabled = saving; });
+    el.querySelectorAll(".pick").forEach((button) => { button.disabled = saving; });
+    saveBtn.disabled = !dirty && !saving;
+    saveBtn.toggleAttribute("aria-busy", saving);
+    if (saving) saveBtn.setAttribute("aria-busy", "true");
+    saveBtn.innerHTML = saving ? `<span class="spin" aria-hidden="true"></span>저장 중` : "저장";
+    status.className = "status" + (mode === "saveError" ? " err" : dirty ? " dirty" : "");
+    status.innerHTML = mode === "saveError" ? `${alertIcon}<span>저장하지 못했어요. 다시 시도해 주세요.</span>`
+      : saving ? "" : dirty ? "저장하지 않은 변경이 있어요." : "저장된 색을 쓰고 있어요.";
+  };
+
+  el.addEventListener("change", (event) => {
+    if (!event.target.matches("input[type=radio]")) return;
+    if (event.target.name === "preset") {
+      const [accent, base] = event.target.value.split("+");
+      pick = { accent, base };
+    } else {
+      pick = { ...pick, [event.target.name]: event.target.value };
+    }
+    paint();
+    parent.postMessage({ s037: pick, from: params.get("slot") }, "*");
+  });
+  addEventListener("message", (event) => { if (event.data && event.data.s037) { pick = event.data.s037; paint(); } });
+
+  const closePops = (except) => el.querySelectorAll(".pop").forEach((pop) => {
+    if (pop === except) return;
+    pop.classList.remove("open");
+    pop.parentElement.querySelector(".pick").setAttribute("aria-expanded", "false");
+  });
+  el.addEventListener("click", (event) => {
+    const opener = event.target.closest("[data-open]");
+    if (opener) {
+      const pop = el.querySelector(`[data-pop="${opener.dataset.open}"]`);
+      closePops(pop);
+      const open = pop.classList.toggle("open");
+      opener.setAttribute("aria-expanded", String(open));
+      if (open && event.isTrusted && event.detail === 0) pop.querySelector("input:checked")?.focus();
+      return;
+    }
+    if (!event.target.closest(".pop")) closePops();
+  });
+  addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const openPop = el.querySelector(".pop.open");
+    closePops();
+    openPop?.parentElement.querySelector(".pick").focus();
+  });
+
+  saveBtn?.addEventListener("click", () => {
+    if (mode === "saving") return;
+    mode = "saving";
+    closePops();
+    paint();
+    setTimeout(() => {
+      saved = { ...pick };
+      mode = "";
+      paint();
+      toast.textContent = "테마를 저장했어요.";
+      toast.classList.add("on");
+      setTimeout(() => toast.classList.remove("on"), 2400);
+    }, 900);
+  });
+
+  paint();
+  if (screen.open && mode === "") el.querySelector(`[data-open="${screen.open}"]`)?.click();
+} else {
+  // ── 설계 확인 틀: 위쪽 탭으로 상태를 바꾸고 1280px·360px를 함께 본다
+  let current = screens[params.get("v")] ? params.get("v") : "saved";
+  const wide = document.getElementById("f-wide"), phone = document.getElementById("f-phone"), fit = document.getElementById("pv-wide");
+  const tabs = document.getElementById("pv-tabs");
+  tabs.innerHTML = Object.entries(screens).map(([key, screen]) => `<button type="button" data-pick="${key}">${screen.tab}</button>`).join("");
+  const render = () => {
+    wide.src = `${location.pathname}?frame=${current}&slot=wide`;
+    phone.src = `${location.pathname}?frame=${current}&slot=phone`;
+    document.getElementById("pv-note").textContent = screens[current].note;
+    tabs.querySelectorAll("button").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.pick === current)));
+  };
+  const scale = () => {
+    const ratio = Math.min(1, fit.clientWidth / 1280);
+    wide.style.transform = `scale(${ratio})`;
+    fit.style.height = `${720 * ratio}px`;
+  };
+  tabs.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    current = button.dataset.pick;
+    render();
+  });
+  // 한쪽 화면에서 고른 색을 다른 쪽에도 입힌다
+  addEventListener("message", (event) => {
+    if (!event.data || !event.data.s037) return;
+    const other = event.data.from === "wide" ? phone : wide;
+    other.contentWindow.postMessage({ s037: event.data.s037 }, "*");
+  });
+  addEventListener("resize", scale);
+  render();
+  scale();
+}
+</script>
+</body>
+</html>

@@ -235,7 +235,7 @@ function card(row, selected, width, density, frame, now) {
   const name = [row.role, 'bold', `fg:${row.role}`], status = statusText(row, frame);
   const text = width - (full ? 22 : 13), gap = full ? '   ' : '  ';
   const right = full
-    ? [[], [name], status, row.alert ? [badge(row.alert, now)] : [], [], row.ctx == null ? [] : ctxBar(row.ctx, 10), []]
+    ? [[], [name], status, row.alert ? [badge(row.alert, now)] : [], row.discussion ? [[fit(`결정 대기 · ${row.discussion.question}`, text), 'fg:low']] : [], row.ctx == null ? [] : ctxBar(row.ctx, 10), []]
     : [[name, [' · ', 'fg:dim'], ...status], row.alert ? [badge(row.alert, now)] : [], row.ctx == null ? [] : ctxBar(row.ctx, 8)];
   return [top, ...art.map((segments, y) => { const [left, rightEdge] = sides(y + 1); return [left, [' '], ...segments, [gap], ...padded(right[y], text), [' '], rightEdge]; }), bottom];
 }
@@ -332,6 +332,8 @@ function pixelCard(row, selected, width, t, tick, now) {
   if (name) clip(G, end, 2, ` · ${name}`, 28 + column - end, mix(role, FG, 0.5), null, true);
   if (working) blazeAt(G, 28, 3, row.status, column, t, tick, move?.ink); else clip(G, 28, 3, row.status, column, HEX.dim);
   if (move) blazeAt(G, 28, 5, move.move(t), column, t + 0.5, tick, move.ink);
+  // The decision a conversation is about stays on the card, in a calm color: it is open, not alarming.
+  else if (row.discussion) clip(G, 28, 5, `결정 대기 · ${row.discussion.question}`, column, HEX.low);
   if (row.alert) {
     // The elapsed time goes first when the badge would not fit the column.
     const long = ` ${row.alert.badge}${Number.isFinite(row.alert.since) ? ` · ${elapsed(row.alert.since, now)}` : ''} `;

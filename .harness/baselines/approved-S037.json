@@ -1,6 +1,6 @@
 {
   "fingerprint": "files-v3",
-  "baseline": "2d9ebb190c46ba156e41701a38d87fa76207235fc1a1d63210a099f7279e036a",
+  "baseline": "23ae5c0fbcf44fc1f7b1517f1337636bd5438fe788f5dcf666251338175330c7",
   "files": {
     ".gitignore": {
       "kind": "file",
@@ -112,15 +112,25 @@
       "mode": 420,
       "hash": "5115d9b6199fde40217d1179a5e7af488a7575475bb48d9811e51c6e052d3fa6"
     },
+    "client/src/features/reservations/alert-icon.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "316968f01847898498fe03d2e228427e89680948e65c189128ec2d3857d8f6a3"
+    },
     "client/src/features/reservations/forms/cancel-reservation-form.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "ecdbcbd6f06a61d6e4058460b50d8a3f1a3720106b6ddb4cdabe3234657a5aaa"
+      "hash": "dafe22b12cfbe378c816315232941a9ccc74b7b849722a8fa8fdf11f8cbc32b0"
     },
     "client/src/features/reservations/forms/create-reservation-form.tsx": {
       "kind": "file",
       "mode": 420,
       "hash": "b212c2e1f40d910440ea2ee52351d2478f89c1524ce832bf8c3b32277d49bcbb"
+    },
+    "client/src/features/reservations/forms/dialog-layout.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "9d57896d865cd6e2dd0308422730cedafedf51c3ded966ebd659579bc5fbb769"
     },
     "client/src/features/reservations/forms/edit-reservation-form.tsx": {
       "kind": "file",
@@ -130,32 +140,37 @@
     "client/src/features/reservations/forms/reservation-form.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "6fefd3c6e682d80b266fe6bd963051531ded0b4c529f40d2022ffffdc0210e7a"
-    },
-    "client/src/features/reservations/forms/reservation-sheet-frame.tsx": {
-      "kind": "file",
-      "mode": 420,
-      "hash": "2c0eba6dcc82dd6a152b832dfad55dfa8b0d515d20027ed7cfe45c78ab15ec58"
+      "hash": "47e68067e2e179f1a8f4d167455bad2b2cd2d34baf365848c892a680b0a78c46"
     },
     "client/src/features/reservations/forms/treatment-checklist.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "15808de3fac402490c506f9155ae3b02061814fbb361237df53023afac080146"
+      "hash": "58a3f3a56171c3b7b54c1d731d5dd78d9a28b7cee8870afc3d3fc8b131da42e4"
+    },
+    "client/src/features/reservations/reservation-actions.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "9fbf5bcca2e39872a083f34f3e8a30fbd1078dd967f62e9db6d5d90eb44d1cf1"
     },
     "client/src/features/reservations/reservation-date-bar.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "19d007099064b459212e9003fa3c16f0d49a1cec23daf68072916b1576eb4530"
+      "hash": "fab566bb1f32514b526fe2448ad2058848c547ec3f4630b322caf2b3fbec9835"
+    },
+    "client/src/features/reservations/reservation-item.tsx": {
+      "kind": "file",
+      "mode": 420,
+      "hash": "fb4222da7c451d08a17a79e255d11e049d25b2149ef7efbf832c6c0fb474270c"
     },
     "client/src/features/reservations/reservation-list.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "3bb21f92047c8ba2a17ed8698d16e0191f8a17c7581fe0e74c4b2483b2a66a11"
+      "hash": "6e97362bdcd9107da4954ef4c88ac22cf4b1db4f9842399f71a042aabca2daff"
     },
     "client/src/features/reservations/reservations-page.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "f738bd66a9c3a73320767b09401d1ab26d780d74b8ea54e8bec6d2007ccc1ddd"
+      "hash": "008b3c59806228cace39b90069403b0875f9d1651e85801f62224e2fa3534e7f"
     },
     "client/src/features/reservations/reservations.api.ts": {
       "kind": "file",
@@ -170,7 +185,7 @@
     "client/src/features/reservations/reservations.util.ts": {
       "kind": "file",
       "mode": 420,
-      "hash": "63e056b791428f16d61c6ba417f28fc5a063ea66da3d0f48030024660c64b91d"
+      "hash": "e9b54ee6237c025c3e87f1fe22432b78b6adb88bcef246ac8556b32f202dab7a"
     },
     "client/src/features/treatments/forms/create-treatment-form.tsx": {
       "kind": "file",
@@ -350,12 +365,12 @@
     "client/src/shared/ui/data-table/data-table.test.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "0f88a89378a2b226d8a539053dde2abc4fe4f5e26a989838d5cd3fe9bda50421"
+      "hash": "34c07d56c19ad00a6f72d9e65fa0209edfdee12b3f9fbf66d29a62f4994d6a21"
     },
     "client/src/shared/ui/data-table/data-table.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "bdb8b4fb1d0ad69237266122b55c49b3ca5f92d51d5614816797e3f9a10cc1d6"
+      "hash": "92bb7df158495429ddeb7fc9ff8a289e32c5250f22ff2bbc9a01ec9ba0c0ca7f"
     },
     "client/src/shared/ui/dialog/dialog.test.tsx": {
       "kind": "file",
@@ -415,7 +430,7 @@
     "client/src/shared/ui/input/input.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "4ad5fca29f02412276b5438015adc455b9f6592e75b5a9e2f7cd3ae1804bc4fd"
+      "hash": "72559f01365fe54cac48e040d89be676125697bdcb8ef8d2b68e81ef041d9072"
     },
     "client/src/shared/ui/internal/control-styles.ts": {
       "kind": "file",

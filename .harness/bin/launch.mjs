@@ -220,11 +220,12 @@ export function presentRole(root, role, { focus = false, env = process.env } = {
   return { pane: target.pane, console };
 }
 
-// What the console shows now: the slot role and whether the user is in that pane (active pane, active window, attached).
+// What the console shows now: the slot role, whether the user is in that pane (active pane, active window, attached),
+// and whether they are on the board itself (watching).
 export function consoleState(root, { env = process.env } = {}) {
   try {
-    const { slot } = managedConsole(panesIn(root, env), readLayout(root).roles), role = slot.role || null;
-    return { status: 'ready', slot: role, focus: role && slot.focused ? role : null };
+    const { board, slot } = managedConsole(panesIn(root, env), readLayout(root).roles), role = slot.role || null;
+    return { status: 'ready', slot: role, focus: role && slot.focused ? role : null, watching: board.focused };
   } catch (error) {
     return { status: error.code === 'C2H_LEGACY_CONSOLE' ? 'legacy' : 'missing', slot: null, focus: null, error: error.message };
   }

@@ -1,0 +1,12 @@
+{
+  "story_hash": "233eceafa2e7d953a03a0576e45395068d042d6aa53c0af0f72ec107ea03d613",
+  "direction_hash": "caab5dcb9121c5b77392250cb1ba36beeb0027214949e2198634b8cb0fcce4b8",
+  "needs_planning": false,
+  "design": {
+    "file": ".harness/stories/S037/design.md",
+    "hash": "51d949f5ad31e95e6ca976f3cc39ea9913b21806820275e29f08af119613bddd",
+    "preview": ".harness/stories/S037/preview.html",
+    "preview_hash": "4fef8edc5c13dbbefbae5c86b42da8b69f7df2b6544059d2c17977710cd54846"
+  },
+  "request_id": "20261202T040739126000Z-8a516daa7a7a"
+}

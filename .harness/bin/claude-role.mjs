@@ -16,7 +16,7 @@ import { roleModel } from './layout.mjs';
 const STORY_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, SHA = /^[a-f0-9]{64}$/, REQUEST_ID = /^\d{8}T\d{12}Z-[a-f0-9]{12}$/;
 const MAX_FEEDBACK_ROUNDS = 3;
 const CHAT_DESIGN = 'Chat about this — 취향·참고 화면부터 논의';
-const HOW = 'AskUserQuestion으로 options를 순서·문구 그대로 단일 선택으로 묻는다(텍스트 질문 금지). 고른 라벨을 choice로, 이 token을 token으로 넣어 같은 툴을 다시 호출한다. 답이 없거나 닫히면 승인이 아니다.';
+const HOW = 'AskUserQuestion으로 options를 순서·문구 그대로 단일 선택으로 묻는다(텍스트 질문 금지). 고른 라벨을 choice로, 이 token을 token으로 넣어 같은 툴을 다시 호출한다. 답이 없거나 닫히면 승인이 아니다. 보기 대신 질문·의견을 적었으면 본문으로 답하고 사용자가 정할 때까지 다시 묻지 않는다(FLOW 선택창 중 대화).';
 
 const cli = (root, ...args) => JSON.parse(execFileSync(process.execPath, [path.join(root, '.harness/bin/c2h.mjs'), ...args],
   { cwd: root, encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024 }));
@@ -213,10 +213,10 @@ function designDirection(root, args) {
   // The user chooses between screens, not labels: every direction has its mockup in preview.html unless this screen only
   // repeats a recorded pattern or is a small change, and then the picker says so.
   if (args.noMockup !== undefined && (kind !== 'story' || typeof args.noMockup !== 'string' || !args.noMockup.trim() || args.noMockup.length > 200)) throw new Error('noMockup takes a short reason, and only for a screen under a recorded product direction (a small change or a repeated pattern). Product and existing-product choices always need mockups.');
-  const mockups = args.noMockup === undefined ? cli(root, 'design-mockups', story, '--count', String(directions.length)) : null;
+  const mockups = args.noMockup === undefined ? cli(root, 'design-mockups', story, '--count', String(directions.length), ...(args.choice === undefined ? ['--open'] : [])) : null;
   const token = fingerprint({ revision, state, labels, kind, mockups: mockups?.hash ?? args.noMockup });
   const title = (product ? `제품 디자인 방향 — 프로젝트에 한 번 정한다 (${story} 화면 포함)` : kind === 'existing' ? `${story} 화면 구성 — 기존 제품 디자인은 유지한다` : `${story} 화면 구성`)
-    + (mockups ? ` · 시안: ${mockups.preview}` : ` · 시안 없음: ${args.noMockup.trim()}`);
+    + (mockups ? ` · 시안: ${mockups.preview}${mockups.refreshed ? ' (갱신됨: 열린 탭을 새로고침)' : ''}` : ` · 시안 없음: ${args.noMockup.trim()}`);
   if (args.choice === undefined) return choose(title, [...labels, CHAT_DESIGN], token,
     { notes: '선택과 함께 "고른 안에서 거슬리는 것 하나"와 참고 화면(없으면 빈 문자열)을 묻고 notes로 넘긴다. Chat about this를 고르면 원하는 분위기·참고 화면·피하고 싶은 디자인을 notes로 넘긴다.' });
   if (args.token !== token) throw new Error('Story or mockups changed while choosing design direction; ask again.');
@@ -299,7 +299,7 @@ function qualityNext(root, args) {
   const file = path.resolve(root, String(report)), folder = path.dirname(storyFile(root, quality.request.story));
   if (!file.startsWith(folder + path.sep) || path.extname(file) !== '.md' || fs.realpathSync(file) !== file) throw new Error('Invalid quality report path.');
   const sent = cli(root, 'submit-check', requestId, '--from', role, '--review', report);
-  return done('send', sent.pending.length ? `${role} 보고서 저장. 대기 역할: ${sent.pending.join(', ')}. 실행자 회신은 모든 보고서 제출 후 한 번만 전달된다.` : `종합 검토 회신 저장: ${sent.id}. 실행자가 계획 근거의 필수 지적만 반영한다. refactor 구조 제안은 사용자가 고른 것만 반영한다.`);
+  return done('send', sent.pending.length ? `${role} 보고서 저장. 대기 역할: ${sent.pending.join(', ')}. 실행자 회신은 모든 보고서 제출 후 한 번만 전달된다.` : `종합 검토 회신 저장: ${sent.id}. 실행자가 계획 근거의 필수 지적만 반영한다. refactor 구조 제안은 보고서 '## 사용자 선택'의 반영할 것만 반영한다.`);
 }
 
 // The reviewer's cold read. Each agent is a separate model call with every built-in tool removed, started in an empty

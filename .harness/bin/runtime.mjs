@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ROLES, readLayout } from './layout.mjs';
 import { sourceManifest, diffManifest, copyProduct } from './evidence.mjs';
@@ -1051,6 +1051,34 @@ export function designMockups(root, story, count) {
   check(variants.length === count, `${shown}의 시안은 ${variants.length}개(data-variant 값 기준)인데 방향은 ${count}개다. 방향마다 시안 하나가 있어야 사용자가 화면을 보고 고를 수 있다.`);
   return { preview: shown, hash: hash(content), variants };
 }
+// The user compares screens, so the mockups open in the browser when the direction picker is about to open: once per
+// story. preview.html is one page whose tabs switch the options; a rebuilt version does not open another window (the
+// picker says to reload the open tab instead), so redoing the mockups never stacks up tabs. C2H_OPEN_PREVIEW=off disables it; any other value is the
+// opener to run instead of the platform's own (open / xdg-open / start). On macOS it opens in the background (open -g):
+// the user may be talking to another role and the tab must not take the focus.
+export function openDesignPreview(root, story, count, { env = process.env } = {}) {
+  const mockups = designMockups(root, story, count);
+  if (env.C2H_OPEN_PREVIEW === 'off') return { ...mockups, opened: false };
+  const record = safe(root, '.harness/live', 'designer-preview.json');
+  let last = null;
+  try { last = JSON.parse(fs.readFileSync(record, 'utf8')); } catch {}
+  if (last?.story === story) {
+    if (last.hash === mockups.hash) return { ...mockups, opened: false };
+    fs.writeFileSync(record, JSON.stringify({ ...last, hash: mockups.hash, at: Date.now() }));
+    return { ...mockups, opened: false, refreshed: true };
+  }
+  const file = path.join(projectRoot(root), mockups.preview);
+  const [command, args] = env.C2H_OPEN_PREVIEW ? [env.C2H_OPEN_PREVIEW, [file]]
+    : process.platform === 'darwin' ? ['open', ['-g', file]] : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', file]] : ['xdg-open', [file]];
+  try {
+    const child = spawn(command, args, { detached: true, stdio: 'ignore', env });
+    child.on('error', () => {});
+    child.unref();
+  } catch { return { ...mockups, opened: false }; }
+  fs.mkdirSync(path.dirname(record), { recursive: true });
+  fs.writeFileSync(record, JSON.stringify({ story, hash: mockups.hash, at: Date.now() }));
+  return { ...mockups, opened: true };
+}
 export function designReady(root, story, { design, preview, needsPlanning = false } = {}) {
   check(typeof needsPlanning === 'boolean', 'Invalid requirements-review flag.');
   return transaction(root, root => {
@@ -1177,6 +1205,58 @@ export function withdraw(root, story, { approved = false, note } = {}) {
 const reviewRounds = (root, story) => allMessages(root, 'reviewer').filter(data => data.kind === 'review_request' && data.story === story && !data.cancelled).length;
 
 // Independent refactors use their own approval, never reopen a completed story or relax story envelopes.
+// Folding a story the user gave up on, wherever they said it: the planner runs it after the user's choice (a role that
+// heard it relays it as a decided message). Nothing of the story is kept: its folder, messages, work receipts and
+// baselines go, and the active record returns to the completed story it was planned from, so the next story can start.
+// A story with an implementation approval is withdrawn first (its source reverted); a story under review is finished,
+// not folded. Running it again finishes an interrupted fold.
+export function dropStory(root, story, { approved = false } = {}) {
+  storyCheck(story); check(approved === true, 'Explicit user approval is required to fold a story.');
+  return transaction(root, root => {
+    const folder = storyDirectory(root, story), active = safe(root, '.harness/active.json');
+    const current = exists(active) ? json(active) : null;
+    check(!compactedRecord(root, story), 'A completed story is not folded; its result.md stays.');
+    let previous;
+    if (current?.story === story) {
+      const state = loadState(root);
+      check(state.phase !== 'done', 'A completed story is not folded.');
+      check(!state.approval, `This story has an implementation approval: revert its source changes (changes ${story}) and withdraw it first (withdraw ${story} --approved --note REASON).`);
+      check(!state.request_id && !openReviews(root).length, 'A story under review is finished, not folded (FLOW: 자동 완료가 막혔을 때).');
+      check(!openUnitRequest(root, story), 'Refactor still holds a unit request of this story; wait for its unit-return.');
+      if (state.planning_from) {
+        const message = locate(root, 'planner', state.planning_from), sealed = compactedRecord(root, message.story);
+        if (sealed) {
+          const result = bytes(safe(root, storyDirectory(root, message.story), 'result.md')).toString();
+          const basis = (() => { try { return JSON.parse(result.match(STATS)?.[1] ?? '{}').basis; } catch { return undefined; } })();
+          check(matches(HASH, message.story_hash), 'The completed story before this one has no recorded revision.');
+          previous = { story: message.story, story_hash: message.story_hash, phase: 'done', note: `Completed. ${story} folded afterwards.`,
+            completion: { message_id: sealed.id, consolidation_required: true, ...(basis === 'executor_verified' ? { basis } : {}) }, updated: new Date().toISOString() };
+        } else previous = completionCheckpoint(root, message.story);
+      } else {
+        const others = exists(safe(root, '.harness/stories')) && fs.readdirSync(safe(root, '.harness/stories'), { withFileTypes: true }).some(entry => entry.isDirectory() && entry.name !== story);
+        check(!others, 'No completed story to return to; fold by planning the next story over this one instead.');
+        previous = null;
+      }
+    } else check(exists(folder), `${story} is not the active story and has nothing left to fold.`);
+    // The active record moves first: an interrupted fold then leaves only files of a story no record points at.
+    if (current?.story === story) { if (previous) atomic(root, active, encode(previous)); else fs.rmSync(active, { force: true }); }
+    for (const role of ROLES) {
+      for (const item of allMessages(root, role)) if (item.story === story)
+        for (const sub of ['', 'processed']) fs.rmSync(safe(root, '.harness/inbox', role, sub, `${item.id}.json`), { force: true });
+      for (const record of workRecords(root, role)) if (record.story === story) fs.rmSync(workRecordFile(root, role, record.key), { force: true });
+    }
+    for (const name of [`verified-${story}.json`, `approved-${story}.json`]) fs.rmSync(safe(root, '.harness/baselines', name), { force: true });
+    const preview = safe(root, '.harness/live', 'designer-preview.json');
+    try { if (json(preview).story === story) fs.rmSync(preview, { force: true }); } catch {}
+    // An open "논의 중" was about this story's choices: the decision it waited for no longer exists.
+    for (const role of ROLES) fs.rmSync(safe(root, '.harness/live', `${role}-discussion.json`), { force: true });
+    fs.rmSync(folder, { recursive: true, force: true });
+    syncDirectory(safe(root, '.harness/stories'));
+    return { story, folded: true, active: previous ? { story: previous.story, phase: previous.phase } : null,
+      next: `index.md에서 ${story} 줄과 ${story}만을 위해 만든 예정 스토리를 지우고, ${story}에 걸린 의존성을 원래대로 되돌린다. 기록은 남기지 않는다.` };
+  });
+}
+
 const refactorFile = root => safe(root, '.harness/refactor/active.json');
 const taskFolder = (root, id) => { idCheck(id); return safe(root, '.harness/refactor', id); };
 const freshId = () => `${new Date().toISOString().replace(/[-:.]/g, '').replace('Z', '000Z')}-${randomBytes(6).toString('hex')}`;
@@ -1503,7 +1583,7 @@ function submitCheckLocked(root, id, role, report) {
       if (!exists(saved)) atomic(root, saved, `# 구조 개선 자문 — ${status.request.story}\n\n- 검토 소스: ${status.request.baseline}\n- 원본 요청: ${id}\n- 자동 수정 대상 아님. 적용 전 현재 코드에서 다시 확인한다.\n\n${bytes(safe(root, advisory.report)).toString()}`);
     }
     const actionable = status.checks.filter(key => key !== 'refactor');
-    const text = `# 종합 검토\n\n- 요청: ${id}\n- 고정 소스: ${status.request.baseline}\n- 참여 역할: ${status.checks.join(', ')}\n\n실행자는 아래 원본을 읽고 계획(story.md·design.md)과 대조해 반영할 지적을 고른 뒤 자동으로 수정한다. 계획 밖 취향 제안과 틀린 지적은 이유와 함께 implementation.md에 남긴다.\n${advisory ? `\nrefactor 구조 제안은 자동 반영 대상에서 제외된다. .harness/refactor/advice/${id}.md에 독립 보관됐다. 실행자는 제안을 한 줄씩 사용자에게 보여 주고 다중 선택으로 고른 것만 반영한다.\n` : ''}\n` + actionable.map(key => `## ${key}\n\n- 원본: [${path.basename(refreshed.reports[key].report)}](${path.relative(path.dirname(combined), safe(root, refreshed.reports[key].report)).split(path.sep).join('/')})\n- SHA-256: ${refreshed.reports[key].hash}\n`).join('\n');
+    const text = `# 종합 검토\n\n- 요청: ${id}\n- 고정 소스: ${status.request.baseline}\n- 참여 역할: ${status.checks.join(', ')}\n\n실행자는 아래 원본을 읽고 계획(story.md·design.md)과 대조해 반영할 지적을 고른 뒤 자동으로 수정한다. 계획 밖 취향 제안과 틀린 지적은 이유와 함께 implementation.md에 남긴다.\n${advisory ? `\nrefactor 구조 제안은 자동 반영 대상에서 제외된다. .harness/refactor/advice/${id}.md에 독립 보관됐다. 사용자가 refactor pane에서 고른 것(원본의 '## 사용자 선택' 반영할 것)만 결함 수정과 함께 반영하고 다시 묻지 않는다. 그 절이 없으면 반영하지 않는다.\n` : ''}\n` + actionable.map(key => `## ${key}\n\n- 원본: [${path.basename(refreshed.reports[key].report)}](${path.relative(path.dirname(combined), safe(root, refreshed.reports[key].report)).split(path.sep).join('/')})\n- SHA-256: ${refreshed.reports[key].hash}\n`).join('\n');
     atomic(root, combined, text);
     const reportPath = path.relative(projectRoot(root), combined).split(path.sep).join('/');
     const paths = { ...Object.fromEntries(Object.entries(refreshed.reports).filter(([key]) => key !== 'refactor').map(([key, value]) => [key, value.report])), review: reportPath, combined: reportPath };
@@ -2536,6 +2616,29 @@ function displayLock(root, record, operation) {
     }
     try { return operation(); } finally { fs.closeSync(fd); try { fs.unlinkSync(file); } catch {} }
   }
+}
+// A choice dialog the user answered with their own words (a question, an opinion, "Chat about this") turns into a
+// conversation while the decision stays open. The console shows that, calmly, until a later dialog gets a real choice.
+// Display evidence only: it never holds, grants or reopens work.
+const discussionFile = (root, role) => { roleCheck(role); return safe(root, '.harness/live', `${role}-discussion.json`); };
+export function discussionState(root, role) {
+  const file = discussionFile(root, role); if (!exists(file)) return null;
+  const v = json(file, 8192);
+  check(v.role === role && typeof v.question === 'string' && v.question.length <= 2000 && Number.isSafeInteger(v.at) && v.at > 0 && LIVE_SOURCES.includes(v.source), 'Invalid discussion state.');
+  return v;
+}
+export function setDiscussion(root, role, question, { at = Date.now(), source } = {}) {
+  check(LIVE_SOURCES.includes(source), 'Invalid live source.'); check(Number.isSafeInteger(at) && at > 0, 'Invalid discussion time.');
+  const file = discussionFile(root, role);
+  return displayLock(root, file, () => {
+    let current = null; try { current = discussionState(root, role); } catch {}
+    if (current && current.at > at) return current;
+    if (question === null) { fs.rmSync(file, { force: true }); return null; }
+    check(typeof question === 'string' && question.trim(), 'Discussion question required.');
+    // The first question of a conversation stays: later free-text answers continue the same open decision.
+    const record = { role, question: current?.question ?? question.trim().slice(0, 1000), at: current?.at ?? at, source };
+    atomic(root, file, encode(record)); return record;
+  });
 }
 // A Claude role hears requests only through its background `listen`. The waiter records its pid so the Stop hook and the
 // console can tell a role that waits from one whose turn ended (API error, forgotten reopen) without one.
