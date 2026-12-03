@@ -25,6 +25,7 @@ type ThemePickerProps<Id extends string> = {
   swatch: (id: Id) => ReactNode;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  disabled: boolean;
 };
 
 /**
@@ -40,6 +41,7 @@ export function ThemePicker<Id extends string>({
   swatch,
   open,
   onOpenChange,
+  disabled,
 }: ThemePickerProps<Id>) {
   const labelId = useId();
   const valueId = useId();
@@ -97,8 +99,9 @@ export function ThemePicker<Id extends string>({
           aria-haspopup="true"
           aria-expanded={open}
           aria-labelledby={`${labelId} ${valueId}`}
+          disabled={disabled}
           onClick={handleToggle}
-          {...stylex.props(styles.button)}
+          {...stylex.props(styles.button, disabled && styles.buttonDisabled)}
         >
           {swatch(value)}
           <span id={valueId}>{current?.name}</span>
@@ -253,6 +256,10 @@ const styles = stylex.create({
     outlineWidth: "2px",
     outlineOffset: "2px",
     outlineColor: colors.focusRing,
+  },
+  buttonDisabled: {
+    cursor: "not-allowed",
+    opacity: 0.5,
   },
   chevron: {
     flexShrink: 0,

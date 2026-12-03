@@ -13,14 +13,15 @@ import { accentNames, bgNames, isSameTheme, themePresets } from "./theme-choices
 type ThemePresetsProps = {
   value: ThemeSetting;
   onChange: (theme: ThemeSetting) => void;
+  disabled: boolean;
 };
 
 /** 추천 조합 타일. 지금 고른 한 쌍과 같은 조합이 없으면 어느 타일도 선택되지 않는다. */
-export function ThemePresets({ value, onChange }: ThemePresetsProps) {
+export function ThemePresets({ value, onChange, disabled }: ThemePresetsProps) {
   const name = useId();
 
   return (
-    <fieldset {...stylex.props(groupStyles.fieldset, styles.group)}>
+    <fieldset disabled={disabled} {...stylex.props(groupStyles.fieldset, styles.group)}>
       <legend {...stylex.props(styles.legend)}>추천 조합</legend>
       <p {...stylex.props(styles.description)}>
         바탕과 포인트를 어울리게 묶어 두었어요. 누르면 둘이 함께 바뀌어요.
@@ -29,7 +30,7 @@ export function ThemePresets({ value, onChange }: ThemePresetsProps) {
         {themePresets.map(({ name: presetName, theme }) => {
           const checked = isSameTheme(theme, value);
           return (
-            <label key={presetName} {...stylex.props(styles.tile)}>
+            <label key={presetName} {...stylex.props(styles.tile, disabled && styles.tileDisabled)}>
               <input
                 type="radio"
                 name={name}
@@ -102,6 +103,10 @@ const styles = stylex.create({
     display: "flex",
     minWidth: 0,
     cursor: "pointer",
+  },
+  tileDisabled: {
+    cursor: "not-allowed",
+    opacity: 0.5,
   },
   // 숨긴 라디오(marker)의 포커스를 바로 뒤 타일 전체에 그린다
   face: {

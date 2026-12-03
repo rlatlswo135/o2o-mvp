@@ -3,7 +3,13 @@ import type { ThemeSetting } from "@o2o/shared/contracts";
 import { QueryClient } from "@tanstack/react-query";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { loadStartupTheme, readRememberedTheme, settingsQueries } from "./settings.api.ts";
+import {
+  loadStartupTheme,
+  readRememberedTheme,
+  saveTheme,
+  settingsMutationKeys,
+  settingsQueries,
+} from "./settings.api.ts";
 
 // 경계는 HTTP 계약과 브라우저 저장소만, 그 안쪽(조회·캐시·기억)은 실물로 돌린다
 vi.hoisted(() => {
@@ -37,6 +43,8 @@ const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>()
 
 const requests = () =>
   fetchMock.mock.calls.map(([url, init]) => `${init.method} ${new URL(url).pathname}`);
+
+const sentBody = (index: number) => JSON.parse(fetchMock.mock.calls[index]?.[1].body as string);
 
 let stored: Map<string, string>;
 const storage = {
@@ -136,6 +144,77 @@ describe("앱을 열 때 테마 정하기", () => {
     await loadStartupTheme(client);
 
     await client.refetchQueries({ queryKey: settingsQueries.theme().queryKey });
+    expect(themeState()?.data).toEqual(terracottaMist);
+    expect(readRememberedTheme()).toEqual(terracottaMist);
+  });
+});
+
+describe("테마 저장", () => {
+  // 앱을 열 때 서버에서 플럼 + 크림을 받아 둔 상태
+  async function openedWith(theme: ThemeSetting) {
+    fetchMock.mockImplementationOnce(async () => json(theme));
+    await loadStartupTheme(client);
+    fetchMock.mockClear();
+  }
+
+  it("저장하면 고른 한 쌍을 한 번 보내고, 조회 캐시와 이 기기의 기억이 새 값이 된다", async () => {
+    await openedWith(plumCream);
+    fetchMock.mockImplementationOnce(async () => json(terracottaMist));
+
+    await expect(saveTheme(client, terracottaMist)).resolves.toEqual(terracottaMist);
+    expect(requests()).toEqual(["PUT /settings/theme"]);
+    expect(sentBody(0)).toEqual(terracottaMist);
+    expect(themeState()?.data).toEqual(terracottaMist);
+    expect(readRememberedTheme()).toEqual(terracottaMist);
+  });
+
+  it.each([
+    { situation: "서버 오류(500)", respond: async () => json({}, 500) },
+    { situation: "서버에 닿지 않음", respond: unreachable },
+  ])(
+    "저장이 실패하면($situation) 캐시와 기억은 그대로이고, 다시 저장하면 성공한다",
+    async ({ respond }) => {
+      await openedWith(plumCream);
+      fetchMock.mockImplementationOnce(respond);
+
+      await expect(saveTheme(client, terracottaMist)).rejects.toBeInstanceOf(Error);
+      expect(themeState()?.data).toEqual(plumCream);
+      expect(readRememberedTheme()).toEqual(plumCream);
+
+      fetchMock.mockImplementationOnce(async () => json(terracottaMist));
+      await saveTheme(client, terracottaMist);
+      expect(themeState()?.data).toEqual(terracottaMist);
+      expect(readRememberedTheme()).toEqual(terracottaMist);
+    },
+  );
+
+  it("화면이 없어도(떠난 뒤 끝난 저장) 성공은 새 값, 실패는 그대로 남고 저장 중을 키로 알 수 있다", async () => {
+    await openedWith(plumCream);
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    fetchMock.mockImplementationOnce(async () => {
+      await held;
+      return json(terracottaMist);
+    });
+    // 화면 없이 mutation만 돌린다
+    const saving = client.getMutationCache().build(client, {
+      mutationKey: settingsMutationKeys.saveTheme(),
+      mutationFn: (theme: ThemeSetting) => saveTheme(client, theme),
+    });
+
+    const done = saving.execute(terracottaMist);
+    expect(client.isMutating({ mutationKey: settingsMutationKeys.all() })).toBe(1);
+    release();
+    await done;
+    expect(client.isMutating({ mutationKey: settingsMutationKeys.all() })).toBe(0);
+    expect(themeState()?.data).toEqual(terracottaMist);
+    expect(readRememberedTheme()).toEqual(terracottaMist);
+
+    fetchMock.mockImplementationOnce(async () => json({}, 500));
+    const failing = client.getMutationCache().build(client, {
+      mutationKey: settingsMutationKeys.saveTheme(),
+      mutationFn: (theme: ThemeSetting) => saveTheme(client, theme),
+    });
+    await expect(failing.execute(plumCream)).rejects.toBeInstanceOf(Error);
     expect(themeState()?.data).toEqual(terracottaMist);
     expect(readRememberedTheme()).toEqual(terracottaMist);
   });

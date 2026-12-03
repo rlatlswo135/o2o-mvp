@@ -19,6 +19,21 @@ export const settingsQueries = {
     }),
 };
 
+export const settingsMutationKeys = {
+  all: () => [...settingsQueries.all(), "mutation"] as const,
+  saveTheme: () => [...settingsMutationKeys.all(), "saveTheme"] as const,
+};
+
+/** 저장에 성공한 값만 조회 캐시와 이 기기의 기억에 남긴다. 실패하면 둘 다 그대로다. */
+export async function saveTheme(queryClient: QueryClient, theme: ThemeSetting) {
+  const { queryKey } = settingsQueries.theme();
+  const saved = await api.settings.saveTheme(theme);
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData(queryKey, saved);
+  rememberTheme(saved);
+  return saved;
+}
+
 async function fetchTheme(signal: AbortSignal): Promise<ThemeSetting> {
   const limit = new AbortController();
   const timer = setTimeout(() => limit.abort(), themeWaitLimit);
