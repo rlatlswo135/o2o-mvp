@@ -6,20 +6,31 @@ import { RetryErrorState } from "@/shared/ui";
 
 import { breakpoints } from "../../shared/ui/breakpoints.stylex.ts";
 import { colors } from "../../shared/ui/theme.stylex.ts";
+import { applyDocumentTheme } from "./document-theme.ts";
 import { settingsQueries } from "./settings.api.ts";
 import { ThemeForm } from "./theme-form.tsx";
 
 export function SettingsPage() {
-  // 앱을 열 때 받은 값을 쓴다. 들어오거나 창에 돌아올 때 다시 받지 않고, 실패했으면 저절로
-  // 다시 받지 않아 '다시 시도'를 보인다
+  // 앱을 열 때 받은 값을 쓴다. 들어오거나 창·네트워크가 돌아와도 저절로 다시 받지 않는다.
+  // 실패했으면 '다시 시도'로만 다시 받는다(서버 값을 모르는 채로 색을 바꾸지 않게)
   const theme = useQuery({
     ...settingsQueries.theme(),
     staleTime: Infinity,
     gcTime: Infinity,
     retryOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const headingId = useId();
   const sectionRef = useRef<HTMLElement>(null);
+  // 값 없이 실패한 조회는 다시 받는 동안 '대기'로 돌아가므로 실패 이력으로 오류 상자를 유지한다
+  const loadFailed = !theme.data && theme.errorUpdateCount > 0;
+
+  const retry = async () => {
+    const result = await theme.refetch();
+    // 앱은 이 기기의 마지막 색(또는 기본)으로 열렸으므로 받은 서버 색을 입힌다
+    if (result.isSuccess) applyDocumentTheme(result.data);
+  };
 
   return (
     <div {...stylex.props(styles.page)}>
@@ -34,7 +45,7 @@ export function SettingsPage() {
         ref={sectionRef}
         tabIndex={-1}
         aria-labelledby={theme.data ? headingId : undefined}
-        {...stylex.props(styles.section)}
+        {...stylex.props(styles.section, theme.data && styles.sectionContent)}
       >
         {theme.data ? (
           <>
@@ -45,11 +56,11 @@ export function SettingsPage() {
           </>
         ) : (
           // 서버 값을 모르는 채로 덮어쓰지 않게 색 고르기 대신 다시 시도만 둔다
-          theme.isError && (
+          loadFailed && (
             <RetryErrorState
               message="테마를 불러오지 못했어요."
               retrying={theme.isFetching}
-              onRetry={() => void theme.refetch()}
+              onRetry={() => void retry()}
               // 성공하면 버튼이 사라지므로 설정 묶음으로 옮긴다
               returnFocus={() => sectionRef.current}
             />
@@ -125,9 +136,18 @@ const styles = stylex.create({
       [breakpoints.compact]: "normal",
     },
   },
-  // 카드로 감싸지 않고 본문 영역 위에 바로 둔다
   section: {
     maxWidth: "720px",
+    outlineStyle: {
+      default: "none",
+      ":focus-visible": "solid",
+    },
+    outlineWidth: "2px",
+    outlineOffset: "-2px",
+    outlineColor: colors.focusRing,
+  },
+  // 카드로 감싸지 않고 본문 영역 위에 바로 둔다. 오류 상자는 자기 여백이 있어 이 여백을 두지 않는다
+  sectionContent: {
     paddingTop: {
       default: "24px",
       [breakpoints.compact]: "16px",
@@ -137,13 +157,6 @@ const styles = stylex.create({
       [breakpoints.compact]: "16px",
     },
     paddingBottom: "32px",
-    outlineStyle: {
-      default: "none",
-      ":focus-visible": "solid",
-    },
-    outlineWidth: "2px",
-    outlineOffset: "-2px",
-    outlineColor: colors.focusRing,
   },
   groupTitle: {
     margin: 0,

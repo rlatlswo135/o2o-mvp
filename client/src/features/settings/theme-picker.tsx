@@ -96,7 +96,6 @@ export function ThemePicker<Id extends string>({
         <button
           ref={buttonRef}
           type="button"
-          aria-haspopup="true"
           aria-expanded={open}
           aria-labelledby={`${labelId} ${valueId}`}
           disabled={disabled}
@@ -108,7 +107,14 @@ export function ThemePicker<Id extends string>({
           <Chevron />
         </button>
         {open && (
-          <fieldset role="radiogroup" aria-labelledby={labelId} {...stylex.props(styles.list)}>
+          <fieldset
+            role="radiogroup"
+            aria-labelledby={labelId}
+            // 항목(label)은 포커스를 받지 않아, 누를 때 포커스가 바깥 묶음으로 빠지며
+            // Tab 이탈처럼 목록이 닫힌다. 누름의 포커스 이동만 막고 클릭(고르기)은 그대로 둔다
+            onMouseDown={(event) => event.preventDefault()}
+            {...stylex.props(styles.list)}
+          >
             {options.map((option) => {
               const checked = option.id === value;
               return (

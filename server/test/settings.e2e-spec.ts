@@ -13,9 +13,12 @@ const countRows = () => db.$count(themeSettings);
 
 beforeAll(async () => {
   db = drizzle(await prepareTestDatabase());
-  // 되풀이 실행해도 같은 결과가 나오게 저장 전 상태로 시작한다
-  await db.delete(themeSettings);
   app = await startApp();
+});
+
+// 테스트 순서·되풀이 실행과 관계없이 각 테스트가 저장 전 상태에서 시작한다
+beforeEach(async () => {
+  await db.delete(themeSettings);
 });
 
 afterAll(async () => {
