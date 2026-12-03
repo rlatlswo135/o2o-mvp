@@ -125,7 +125,8 @@ const mistShadows = stylex.createTheme(shadows, {
   sheet: "0 8px 24px rgba(20, 32, 42, 0.14)",
   toast: "0 8px 24px rgba(20, 32, 42, 0.14)",
 });
-export const baseThemes = {
+// 바탕(bg) 테마: 화면 배경·카드·테두리·글자·그림자. 포인트(accent)와 따로 고른다.
+export const bgThemes = {
   paper: { colors: paperColors, shadows: paperShadows },
   cream: { colors: creamColors, shadows: creamShadows },
   mist: { colors: mistColors, shadows: mistShadows },
@@ -200,5 +201,5 @@ export const accentThemes = {
   graphite: graphiteAccent,
 } as const;
 
-export type BaseThemeId = keyof typeof baseThemes;
+export type BgThemeId = keyof typeof bgThemes;
 export type AccentThemeId = keyof typeof accentThemes;
