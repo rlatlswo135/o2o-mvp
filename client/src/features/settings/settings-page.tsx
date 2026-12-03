@@ -7,9 +7,17 @@ import { RetryErrorState } from "@/shared/ui";
 import { breakpoints } from "../../shared/ui/breakpoints.stylex.ts";
 import { colors } from "../../shared/ui/theme.stylex.ts";
 import { settingsQueries } from "./settings.api.ts";
+import { ThemeForm } from "./theme-form.tsx";
 
 export function SettingsPage() {
-  const theme = useQuery(settingsQueries.theme());
+  // 앱을 열 때 받은 값을 쓴다. 들어오거나 창에 돌아올 때 다시 받지 않고, 실패했으면 저절로
+  // 다시 받지 않아 '다시 시도'를 보인다
+  const theme = useQuery({
+    ...settingsQueries.theme(),
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retryOnMount: false,
+  });
   const headingId = useId();
   const sectionRef = useRef<HTMLElement>(null);
 
@@ -29,9 +37,12 @@ export function SettingsPage() {
         {...stylex.props(styles.section)}
       >
         {theme.data ? (
-          <h2 id={headingId} {...stylex.props(styles.groupTitle)}>
-            테마
-          </h2>
+          <>
+            <h2 id={headingId} {...stylex.props(styles.groupTitle)}>
+              테마
+            </h2>
+            <ThemeForm saved={theme.data} />
+          </>
         ) : (
           // 서버 값을 모르는 채로 덮어쓰지 않게 색 고르기 대신 다시 시도만 둔다
           theme.isError && (
@@ -117,7 +128,10 @@ const styles = stylex.create({
   // 카드로 감싸지 않고 본문 영역 위에 바로 둔다
   section: {
     maxWidth: "720px",
-    paddingTop: "24px",
+    paddingTop: {
+      default: "24px",
+      [breakpoints.compact]: "16px",
+    },
     paddingInline: {
       default: "24px",
       [breakpoints.compact]: "16px",

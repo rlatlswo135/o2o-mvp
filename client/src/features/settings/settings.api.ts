@@ -16,11 +16,6 @@ export const settingsQueries = {
     queryOptions({
       queryKey: [...settingsQueries.all(), "theme"],
       queryFn: ({ signal }) => fetchTheme(signal),
-      // 앱을 열 때 한 번 받은 값을 계속 쓴다. 설정 화면에 들어오거나 창에 돌아올 때 다시 받지 않고,
-      // 실패했으면 들어와도 저절로 다시 받지 않아 '다시 시도'를 보인다. 보는 화면이 없어도 지우지 않는다
-      staleTime: Infinity,
-      gcTime: Infinity,
-      retryOnMount: false,
     }),
 };
 
@@ -41,7 +36,8 @@ async function fetchTheme(signal: AbortSignal): Promise<ThemeSetting> {
 /** 앱을 열 때 입힐 테마. 서버 값을 못 받으면(실패·3초 초과) 이 기기가 마지막으로 받은 값, 없으면 기본이다. */
 export async function loadStartupTheme(queryClient: QueryClient): Promise<ThemeSetting> {
   try {
-    return await queryClient.fetchQuery(settingsQueries.theme());
+    // 보는 화면이 없어도 지우지 않는다. 설정 화면이 이 결과(실패 포함)를 그대로 읽는다
+    return await queryClient.fetchQuery({ ...settingsQueries.theme(), gcTime: Infinity });
   } catch {
     return readRememberedTheme();
   }
