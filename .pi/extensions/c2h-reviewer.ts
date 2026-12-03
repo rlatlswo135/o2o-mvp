@@ -30,6 +30,28 @@ function cli<T = { id: string }>(root: string, ...args: string[]): T {
   }
 }
 const hash = (file: string) => createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+
+// Idle polling must not spawn `work-next` (a node process plus the project lock) every second when nothing changed.
+// Work is derived from protocol files under .harness, so a cheap in-process stat of them gates the spawn. Display-only
+// records and installed files are skipped: they change constantly and never create work. Work that depends on things
+// outside these files (role liveness, offer expiry, product source) is still picked up by the periodic full check.
+const QUIET_DIRS = new Set(["live", "console", "context", "activity", "bin", "roles"]);
+const FULL_CHECK_MS = 15_000;
+function protocolSignature(root: string) {
+  const parts: string[] = [];
+  const walk = (dir: string, rel: string) => {
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { parts.push(`${rel}:missing`); return; }
+    for (const entry of entries) {
+      if (entry.name === ".runtime.lock" || (!rel && QUIET_DIRS.has(entry.name))) continue;
+      const file = path.join(dir, entry.name), name = rel ? `${rel}/${entry.name}` : entry.name;
+      try { const stat = fs.lstatSync(file); parts.push(`${name}:${stat.mtimeMs}:${stat.size}`); } catch { continue; }
+      if (entry.isDirectory()) walk(file, name);
+    }
+  };
+  walk(path.join(root, ".harness"), "");
+  return parts.sort().join("\n");
+}
 const REQUEST_ID = { type: "string", pattern: "^\\d{8}T\\d{12}Z-[a-f0-9]{12}$" } as const;
 // Same rule as the runtime story ID; models sometimes pass the story title or scope text instead.
 const STORY_ID = { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$", description: "Story ID only, e.g. S001. Never the title or scope text." } as const;
@@ -340,9 +362,9 @@ export default function (pi: ExtensionAPI) {
       // The user chooses between screens, not labels: every direction has its mockup unless this screen only repeats a
       // recorded pattern or is a small change, and then the picker says so.
       if (params.noMockup !== undefined && (kind !== "story" || !params.noMockup.trim())) throw new Error("noMockup takes a short reason, and only for a screen under a recorded product direction (a small change or a repeated pattern). Product and existing-product choices always need mockups.");
-      const mockups = params.noMockup === undefined ? cli<{ preview: string; hash: string }>(root, "design-mockups", params.story, "--count", String(directions.length)) : null;
+      const mockups = params.noMockup === undefined ? cli<{ preview: string; hash: string; refreshed?: boolean }>(root, "design-mockups", params.story, "--count", String(directions.length), "--open") : null;
       const title = (product ? `제품 디자인 방향 — 프로젝트에 한 번 정한다 (${params.story} 화면 포함)` : kind === "existing" ? `${params.story} 화면 구성 — 기존 제품 디자인은 유지한다` : `${params.story} 화면 구성`)
-        + (mockups ? ` · 시안: ${mockups.preview}` : ` · 시안 없음: ${params.noMockup!.trim()}`);
+        + (mockups ? ` · 시안: ${mockups.preview}${mockups.refreshed ? " (갱신됨: 열린 탭을 새로고침)" : ""}` : ` · 시안 없음: ${params.noMockup!.trim()}`);
       const selected = await questionSelect(ctx, title, [...labels, "Chat about this — 취향·참고 화면부터 논의"], { signal });
       if (signal?.aborted || selected === undefined) return result("cancel");
       const index = labels.indexOf(selected);
@@ -451,14 +473,14 @@ export default function (pi: ExtensionAPI) {
   // Pi has only a single-choice dialog, so multiple choice toggles one option per pick until the user finishes.
   if (["executor", "refactor", "reviewer"].includes(process.env.C2H_ROLE ?? "")) pi.registerTool({
     name: "c2h_ask", label: "사용자 선택",
-    description: "Pi executor and refactor: the native choice dialog wherever the role docs/FLOW say AskUserQuestion. Shows the exact options (2-8 distinct) as one single choice, or with multiple=true lets the user toggle options and finish (default none selected). With an input label, one more row opens a text field and the typed text comes back as the user's own request (the unit gate's 수정 요청). Returns the chosen option text as data. Cancel/empty/no UI is never a choice or approval; the current work then waits for the user's explicit /harness resume.",
+    description: "Pi executor and refactor: the native choice dialog wherever the role docs/FLOW say AskUserQuestion. Shows the exact options (2-8 distinct) as one single choice, or with multiple=true lets the user toggle options and finish (default none selected). With an input label (single or multiple), one more row opens a text field and the typed text comes back as the user's own words (the unit gate's 수정 요청, or a question that turns the choice into a conversation). Returns the chosen option text as data. Cancel/empty/no UI is never a choice or approval; the current work then waits for the user's explicit /harness resume.",
     parameters: { type: "object", properties: { question: { type: "string", minLength: 1, maxLength: 2000 },
       options: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 1, maxLength: 300 } }, multiple: { type: "boolean" }, input: { type: "string", minLength: 1, maxLength: 100 } },
       required: ["question", "options"], additionalProperties: false } as const,
     async execute(_id, params, signal, _onUpdate, ctx) {
       roleRoot(ctx, ["refactor", "reviewer"].includes(process.env.C2H_ROLE ?? "") ? process.env.C2H_ROLE! : "executor");
       const options = params.options.map(option => option.trim());
-      const input = params.multiple ? undefined : params.input?.trim();
+      const input = params.input?.trim();
       if (options.some(option => !option) || new Set([...options, ...(input ? [input] : [])]).size !== options.length + (input ? 1 : 0)) throw new Error("Options must be nonempty and distinct.");
       if (options.length + (input ? 1 : 0) < 2) throw new Error("At least two choices are required.");
       if (!ctx.hasUI) throw new Error("Selection UI unavailable; no choice made.");
@@ -470,16 +492,24 @@ export default function (pi: ExtensionAPI) {
         if (input && selected === input && !signal?.aborted) {
           const typed = (await questionInput(ctx, input, undefined, { signal }))?.trim();
           if (signal?.aborted || !typed) return cancelled();
-          return { content: [{ type: "text" as const, text: `사용자 직접 입력(데이터, 사용자의 요청): ${JSON.stringify(typed)}. 이 요청을 현재 단위 범위 안에서 처리한다.` }], details: { action: "text", text: typed } };
+          discussion(ctx, params.question);
+          return { content: [{ type: "text" as const, text: `사용자 직접 입력(데이터, 사용자의 말): ${JSON.stringify(typed)}. 질문·의견이면 FLOW 원칙의 '선택창 중 대화'대로 본문으로 답하고 c2h_ask를 다시 열지 않는다. 수정 지시면 현재 단위 범위 안에서 처리한다.` }], details: { action: "text", text: typed } };
         }
         return signal?.aborted || selected === undefined || !options.includes(selected) ? cancelled() : chosen([selected]);
       }
+      const typedAnswer = async () => {
+        const typed = (await questionInput(ctx, input!, undefined, { signal }))?.trim();
+        if (signal?.aborted || !typed) return cancelled();
+        discussion(ctx, params.question);
+        return { content: [{ type: "text" as const, text: `사용자 직접 입력(데이터, 사용자의 말): ${JSON.stringify(typed)}. 아직 고르지 않았다. 질문·의견이면 FLOW 원칙의 '선택창 중 대화'대로 본문으로 답하고 c2h_ask를 다시 열지 않는다. 사용자가 정하면 그때 선택창을 다시 연다.` }], details: { action: "text", text: typed } };
+      };
       const picked = new Set<string>();
       for (;;) {
         const rows = options.map(option => `${picked.has(option) ? "[x]" : "[ ]"} ${option}`), finish = `선택 완료 (${picked.size}개)`;
-        const selected = await questionSelect(ctx, `${params.question}\n항목을 골라 켜고 끈 뒤 '선택 완료'를 고른다.`, [...rows, finish], { signal });
+        const selected = await questionSelect(ctx, `${params.question}\n항목을 골라 켜고 끈 뒤 '선택 완료'를 고른다.`, [...rows, finish, ...(input ? [input] : [])], { signal });
         if (signal?.aborted || selected === undefined) return cancelled();
         if (selected === finish) return chosen(options.filter(option => picked.has(option)));
+        if (input && selected === input) return typedAnswer();
         const option = options[rows.indexOf(selected)];
         if (option === undefined) return cancelled();
         if (picked.has(option)) picked.delete(option); else picked.add(option);
@@ -506,7 +536,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.registerTool({
     name: "c2h_quality_next", label: "검증 완료 — 종합 결과에 제출",
-    description: "Designer/QA/refactor: submit a correlated immutable quality report without another approval. Executor receives one result after every requested report. Refactor advice NEVER auto-applies; only plan-backed required findings are fixes.",
+    description: "Designer/QA/refactor: submit a correlated immutable quality report without another approval. Executor receives one result after every requested report. Refactor: submit only after the in-pane briefing and the user's choice, recorded under the report's '## 사용자 선택'; the executor applies exactly those proposals and never auto-applies the rest. Designer/QA: only plan-backed required findings are fixes.",
     parameters: { type: "object", properties: { requestId: { type: "string" }, report: { type: "string" } }, required: ["requestId", "report"], additionalProperties: false } as const,
     execute: async (_id, params, signal, _onUpdate, ctx) => qualityNext(params.requestId, params.report, ctx, signal),
   });
@@ -525,7 +555,8 @@ export default function (pi: ExtensionAPI) {
       if (!file.startsWith(folder + path.sep) || path.extname(file) !== ".md" || fs.realpathSync(file) !== file) throw new Error("Invalid quality report path.");
       if (signal?.aborted) return result("cancel");
       const sent = cli<{ id?: string; pending: string[] }>(root, "submit-check", requestId, "--from", role, "--review", report);
-      return result("send", sent.pending.length ? `${role} 보고서 저장. 대기 역할: ${sent.pending.join(", ")}. 실행자 회신은 모든 보고서 제출 후 한 번만 전달된다.` : `종합 검토 회신 저장: ${sent.id}. 실행자가 계획 근거의 필수 지적만 반영한다. refactor 구조 제안은 사용자가 고른 것만 반영한다.`);
+      const brief = role === "refactor" ? "" : ` 이제 이 pane에 보고서 내용을 브리핑하고 턴을 끝낸다(결론 한두 줄로 줄이지 않는다): 보고서 경로, 지적·제안마다 ID · 파일:줄 · 문제 · 제안 방향 · 그대로 둘 이유(또는 기대/실제)를 한두 줄씩, 유지 권고·실행하지 못한 것도 한 줄씩. 사용자가 보고서 파일을 열지 않아도 무엇이 나왔는지 알 수 있어야 한다.`;
+      return result("send", (sent.pending.length ? `${role} 보고서 저장. 대기 역할: ${sent.pending.join(", ")}. 실행자 회신은 모든 보고서 제출 후 한 번만 전달된다.` : `종합 검토 회신 저장: ${sent.id}. 실행자가 계획 근거의 필수 지적만 반영한다. refactor 구조 제안은 보고서 '## 사용자 선택'의 반영할 것만 반영한다.`) + brief);
   }
 
   pi.on("before_agent_start", (event, ctx) => {
@@ -773,8 +804,20 @@ export default function (pi: ExtensionAPI) {
     } catch (error) { holdCurrent(ctx, "waiting_user", "Native question failed; check UI and explicitly resume."); throw error; }
     finally { uiDepth--; }
   }
-  const questionSelect = (ctx: ExtensionContext, title: string, options: string[], uiOptions?: { signal?: AbortSignal }) =>
-    ask(ctx, () => ctx.ui.select(title, options, uiOptions), undefined, uiOptions?.signal);
+  // The console shows "논의 중" while a dialog was answered with the user's own words or a discussion option, until a
+  // later dialog gets a real choice. Starts true so a record left by an earlier Pi process is cleared by the first choice.
+  let discussing = true;
+  function discussion(ctx: ExtensionContext, question: string | null) {
+    if (question === null && !discussing) return;
+    discussing = question !== null;
+    display(ctx, "discussion", role => ["discussion-set", role, ...(question === null ? ["--clear"] : ["--question", question.slice(0, 1000)]), "--at", String(Date.now())]);
+  }
+  const TALK = /chat about this|논의하기|검토·보강/i;
+  const questionSelect = async (ctx: ExtensionContext, title: string, options: string[], uiOptions?: { signal?: AbortSignal }) => {
+    const answer = await ask(ctx, () => ctx.ui.select(title, options, uiOptions), undefined, uiOptions?.signal);
+    if (answer !== undefined && !uiOptions?.signal?.aborted) discussion(ctx, TALK.test(answer) ? title : null);
+    return answer;
+  };
   const questionInput = (ctx: ExtensionContext, title: string, placeholder?: string, uiOptions?: { signal?: AbortSignal }) =>
     ask(ctx, () => ctx.ui.input(title, placeholder, uiOptions), undefined, uiOptions?.signal);
 
@@ -790,11 +833,19 @@ export default function (pi: ExtensionAPI) {
     stop();
     if (ctx.mode !== "tui") return;
     const root = roleRoot(ctx, role);
-    let polling = false;
+    let polling = false, checked: string | undefined, checkedAt = 0;
     timer = setInterval(async () => {
       if (polling) return;
       polling = true;
-      try { if (ready(ctx)) claimWork(ctx); }
+      try {
+        if (!ready(ctx)) return;
+        // Taken before the check, so a change made while work-next runs triggers one more check instead of being missed.
+        const signature = protocolSignature(root);
+        if (signature === checked && Date.now() - checkedAt < FULL_CHECK_MS) return;
+        checked = undefined;
+        if (claimWork(ctx)) return;
+        checked = signature; checkedAt = Date.now();
+      }
       catch (error) { const text = String(error); if (!warned.has(text)) { warned.add(text); ctx.ui.notify(`c2h ${role}: ${text}`, "error"); } }
       finally { polling = false; }
     }, 1000);

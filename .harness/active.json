@@ -1,33 +1,11 @@
 {
   "story": "S037",
   "story_hash": "233eceafa2e7d953a03a0576e45395068d042d6aa53c0af0f72ec107ea03d613",
-  "phase": "implementing",
-  "note": "User explicitly approved designer handoff.",
-  "updated": "2026-12-02T04:07:58.453Z",
-  "quality_roles": [
-    "reviewer",
-    "designer",
-    "qa",
-    "refactor"
-  ],
-  "design": {
-    "file": ".harness/stories/S037/design.md",
-    "hash": "51d949f5ad31e95e6ca976f3cc39ea9913b21806820275e29f08af119613bddd",
-    "preview": ".harness/stories/S037/preview.html",
-    "preview_hash": "4fef8edc5c13dbbefbae5c86b42da8b69f7df2b6544059d2c17977710cd54846"
+  "phase": "done",
+  "note": "사용자 완료 확인: QA 0/15 blocked(독립 DB 없음), designer 화면 확인·executor 검증, 반영 R1~R5·D1~D3·F1, 보류 R6",
+  "completion": {
+    "message_id": "20261203T070431162000Z-725d6e5ecc11",
+    "consolidation_required": true
   },
-  "approval": {
-    "kind": "handoff",
-    "story_hash": "233eceafa2e7d953a03a0576e45395068d042d6aa53c0af0f72ec107ea03d613",
-    "message_id": "20261202T040758300000Z-44782b0b9030"
-  },
-  "approved_source": {
-    "fingerprint": "files-v3",
-    "baseline": "23ae5c0fbcf44fc1f7b1517f1337636bd5438fe788f5dcf666251338175330c7",
-    "manifest": {
-      "file": ".harness/baselines/approved-S037.json",
-      "hash": "49c9aa40ddc2f76cfc2d481667023ed73936cf9147c898fd6f7926c059bb3978"
-    },
-    "commit": "a098f81dd3ac17a5741f14b62e173a7ba06dd7f5"
-  }
+  "updated": "2026-12-03T07:04:31.162Z"
 }
