@@ -1,6 +1,6 @@
 {
   "fingerprint": "files-v3",
-  "baseline": "d914640b95c1586ad27bd693914d45801a1e568dc97239ad9c72af45c1e96248",
+  "baseline": "2887c16fe95b5601baa5c00029655bf7914a22fe957e47ede54bc8d2879dccb1",
   "files": {
     ".gitignore": {
       "kind": "file",
@@ -65,7 +65,7 @@
     "client/src/features/auth/login-page.tsx": {
       "kind": "file",
       "mode": 420,
-      "hash": "1628f7d28f6fd73bb0141d8ac2665ee1596080223dbad9b272c0d57448752382"
+      "hash": "ee927355249ba8a020705683f5182b37041eb18ec491808cf87e7a0aff070fe6"
     },
     "client/src/features/customers/customer-list.tsx": {
       "kind": "file",
