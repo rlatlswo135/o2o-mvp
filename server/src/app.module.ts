@@ -9,6 +9,7 @@ import { AppService } from './app.service.js';
 import { CustomersModule } from './customers/customers.module.js';
 import { ReservationsModule } from './reservations/reservations.module.js';
 import { SettingsModule } from './settings/settings.module.js';
+import { StaffModule } from './staff/staff.module.js';
 import { TreatmentsModule } from './treatments/treatments.module.js';
 
 const orpcLogger = new Logger('ORPC');
@@ -40,6 +41,7 @@ function toResponseStatus(error: unknown): number {
     TreatmentsModule,
     ReservationsModule,
     SettingsModule,
+    StaffModule,
   ],
   controllers: [AppController],
   providers: [AppService],
