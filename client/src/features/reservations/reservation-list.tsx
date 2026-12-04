@@ -9,6 +9,7 @@ import { formatPhone } from "@/shared/format/phone.ts";
 import { Badge, createAppColumnHelper, DataTable, EmptyState, Skeleton } from "@/shared/ui";
 
 import { colors, controls } from "../../shared/ui/theme.stylex.ts";
+import { staffQueries } from "../staff/staff.api.ts";
 import { ReservationActions } from "./reservation-actions.tsx";
 import { ReservationItem } from "./reservation-item.tsx";
 import { reservationQueries } from "./reservations.api.ts";
@@ -48,9 +49,14 @@ export function ReservationList({
     gcTime: 0,
   });
   const cancelledCount = query.data?.filter((row) => row.cancelledAt !== null).length ?? 0;
+  // 1인샵에서는 늘 같은 이름이라 담당자가(쓰지 않는 담당자 포함) 두 명 이상일 때만 보인다. 목록을 받기 전·실패면 숨긴다
+  const staffQuery = useQuery(staffQueries.list());
+  const showStaff = (staffQuery.data?.length ?? 0) >= 2;
 
   const columns = [
-    ...baseColumns,
+    ...leadColumns,
+    ...(showStaff ? staffColumns : []),
+    ...trailColumns,
     columnHelper.display({
       id: "actions",
       header: "관리",
@@ -124,6 +130,7 @@ export function ReservationList({
         narrowItem={(reservation: Reservation) => (
           <ReservationItem
             reservation={reservation}
+            showStaff={showStaff}
             editing={reservation.id === editingId}
             cancelling={reservation.id === cancellingId}
             onEdit={onEdit}
@@ -172,6 +179,14 @@ const styles = stylex.create({
   treatmentName: {
     fontWeight: 400,
   },
+  staffName: {
+    display: "block",
+    fontSize: "13px",
+    fontWeight: 400,
+    whiteSpace: "normal",
+    wordBreak: "keep-all",
+    overflowWrap: "anywhere",
+  },
   names: {
     display: "flex",
     flexDirection: "column",
@@ -215,7 +230,7 @@ const cancelledText = (reservation: Reservation) =>
 
 const columnHelper = createAppColumnHelper<Reservation>();
 
-const baseColumns = columnHelper.columns([
+const leadColumns = columnHelper.columns([
   columnHelper.display({
     id: "time",
     header: "시간",
@@ -247,6 +262,22 @@ const baseColumns = columnHelper.columns([
       </span>
     ),
   }),
+]);
+
+const staffColumns = columnHelper.columns([
+  columnHelper.display({
+    id: "staff",
+    header: "담당자",
+    meta: { width: "144px" },
+    cell: ({ row: { original: reservation } }) => (
+      <span {...stylex.props(styles.staffName, cancelledText(reservation))}>
+        {reservation.staff.name}
+      </span>
+    ),
+  }),
+]);
+
+const trailColumns = columnHelper.columns([
   columnHelper.display({
     id: "treatment",
     header: "시술",

@@ -10,12 +10,15 @@ import { colors, controls } from "../../shared/ui/theme.stylex.ts";
 import { ReservationActions } from "./reservation-actions.tsx";
 import { formatDay, formatMoment, formatTreatmentTotal } from "./reservations.util.ts";
 
-export type ReservationItemProps = ReservationActionsProps;
+export type ReservationItemProps = ReservationActionsProps & {
+  // 담당자가 두 명 이상일 때만 고객 줄에 담당자를 붙인다
+  showStaff: boolean;
+};
 
 // 좁은 화면에서 표 행 대신 쓰는 예약 한 건. 표의 칸과 같은 내용을 옆으로 밀지 않아도 보이게 쌓는다.
 // 열 머리가 없어 첫 줄(시간)이 덩어리의 제목 노릇을 한다
-export function ReservationItem({ reservation, ...actions }: ReservationItemProps) {
-  const { customer, treatments, startAt, endAt, cancelledAt, cancelReason } = reservation;
+export function ReservationItem({ reservation, showStaff, ...actions }: ReservationItemProps) {
+  const { customer, staff, treatments, startAt, endAt, cancelledAt, cancelReason } = reservation;
   const cancelled = cancelledAt !== null;
   const start = kst(startAt);
 
@@ -38,6 +41,8 @@ export function ReservationItem({ reservation, ...actions }: ReservationItemProp
           <span {...stylex.props(styles.sub)}>
             {" · "}
             {formatPhone(customer.phone).slice(-4)}
+            {/* 숫자 뒤에 이름만 오면 무엇인지 알 수 없어 '담당'을 붙인다 */}
+            {showStaff && ` · 담당 ${staff.name}`}
           </span>
         </span>
         <span {...stylex.props(styles.treatments)}>
