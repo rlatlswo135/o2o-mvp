@@ -118,11 +118,16 @@ export function EditReservationForm({ reservation, onFinish, onClose }: EditRese
       submitLabel="변경 저장"
       defaultValues={{
         customerId: String(reservation.customer.id),
+        staffId: String(reservation.staff.id),
         treatmentIds: reservation.treatments.map((treatment) => String(treatment.id)),
         date: kst(reservation.startAt).date(),
         startTime: kst(reservation.startAt).time(),
       }}
-      kept={{ customer: reservation.customer, treatments: reservation.treatments }}
+      kept={{
+        customer: reservation.customer,
+        treatments: reservation.treatments,
+        staff: reservation.staff,
+      }}
       status={saving ? "saving" : stale ? "locked" : "idle"}
       notice={notice}
       onSave={handleSave}

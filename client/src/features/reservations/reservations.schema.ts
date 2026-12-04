@@ -1,7 +1,9 @@
 import type {
   ReservationCustomer,
   ReservationInput,
+  ReservationStaff,
   ReservationTreatment,
+  StaffMember,
 } from "@o2o/shared/contracts";
 
 import { maxYear, minYear } from "@o2o/shared/contracts";
@@ -20,21 +22,31 @@ export type ChoiceKind = "loading" | "failed" | "empty" | "ready";
 export type ReservationChoices = {
   customers: { kind: ChoiceKind; items: ReadonlyArray<ReservationCustomer> };
   treatments: { kind: ChoiceKind; items: ReadonlyArray<ReservationTreatment> };
-  // 수정할 때 예약에 저장된 고객·시술(예약 당시 값). 등록이면 null·빈 목록
+  // 쓰지 않는 담당자를 포함한 담당자 화면 목록
+  staff: { kind: ChoiceKind; items: ReadonlyArray<StaffMember> };
+  // 수정할 때 예약에 저장된 고객·시술·담당자(예약 당시 값). 등록이면 null·빈 목록
   keptCustomer: ReservationCustomer | null;
   keptTreatments: ReadonlyArray<ReservationTreatment>;
+  keptStaff: ReservationStaff | null;
   // 이번 시트에서 체크할 때 본 시술 값. 체크한 뒤 목록에서 사라지면 이 값으로 보여준다
   seenTreatments: ReadonlyArray<ReservationTreatment>;
 };
 
 export type ReservationFormValues = {
   customerId: string;
+  staffId: string;
   treatmentIds: string[];
   date: string;
   startTime: string;
 };
 
-export const reservationFieldNames = ["customerId", "treatmentIds", "date", "startTime"] as const;
+export const reservationFieldNames = [
+  "customerId",
+  "staffId",
+  "treatmentIds",
+  "date",
+  "startTime",
+] as const;
 
 export type ReservationFieldErrors = Partial<
   Record<(typeof reservationFieldNames)[number], string>
@@ -170,6 +182,77 @@ export const treatmentMessages = {
   invalid: "시술 선택을 다시 확인해주세요.",
 } as const;
 
+export const staffMessages = {
+  none: "담당자를 선택해주세요.",
+  loading: "담당자 목록을 불러온 뒤 선택해주세요.",
+  failed: "선택할 수 있는 담당자가 없어요.",
+  unavailable: "고를 수 없는 담당자예요. 다시 선택해주세요.",
+} as const;
+
+const activeStaffOf = ({ staff }: ReservationChoices) => staff.items.filter((item) => item.active);
+
+// 쓰는 담당자가 한 명뿐이고 저장된 담당자가 없거나 그 사람이면 칸 없이 그 사람으로 저장한다.
+// 저장된 담당자면 이름이 바뀌었어도 예약 당시 값이다
+function onlyStaff(choices: ReservationChoices): ReservationStaff | null {
+  if (!isListed(choices.staff.kind)) return null;
+  const [only, ...others] = activeStaffOf(choices);
+  if (!only || others.length > 0) return null;
+  const { keptStaff } = choices;
+  if (keptStaff && keptStaff.id !== only.id) return null;
+  return keptStaff ?? { id: only.id, name: only.name };
+}
+
+export type StaffOption = { id: number; label: string };
+
+// hidden: 칸 없이 쓰는 담당자 한 명으로 저장. shown: 고르는 칸(등록은 자리 표시를 앞에 둔다)
+export type StaffField = { kind: "hidden" } | { kind: "shown"; options: StaffOption[] };
+
+export function staffField(choices: ReservationChoices): StaffField {
+  if (onlyStaff(choices)) return { kind: "hidden" };
+  const { staff, keptStaff } = choices;
+  // 목록을 몰라도 저장된 담당자는 그대로 둘 수 있다
+  if (!isListed(staff.kind)) {
+    return {
+      kind: "shown",
+      options: keptStaff ? [{ id: keptStaff.id, label: keptStaff.name }] : [],
+    };
+  }
+
+  const keptNow = staff.items.find((item) => item.id === keptStaff?.id);
+  const inactiveKept =
+    keptStaff && !keptNow?.active
+      ? [{ id: keptStaff.id, label: `${keptStaff.name} (쓰지 않는 담당자)` }]
+      : [];
+  const options = activeStaffOf(choices).map((item) => ({
+    id: item.id,
+    label:
+      item.id === keptStaff?.id && item.name !== keptStaff.name
+        ? `${keptStaff.name} (예약 당시 정보)`
+        : item.name,
+  }));
+  return { kind: "shown", options: [...inactiveKept, ...options] };
+}
+
+function staffIdOf(
+  value: string,
+  choices: ReservationChoices,
+): { kind: "ok"; id: number } | { kind: "error"; message: string } {
+  const only = onlyStaff(choices);
+  if (only) return { kind: "ok", id: only.id };
+
+  const id = toId(value);
+  if (id !== null && id === choices.keptStaff?.id) return { kind: "ok", id };
+
+  const { kind } = choices.staff;
+  if (kind === "loading") return { kind: "error", message: staffMessages.loading };
+  if (!isListed(kind)) return { kind: "error", message: staffMessages.failed };
+  if (value === "") return { kind: "error", message: staffMessages.none };
+  if (id !== null && activeStaffOf(choices).some((item) => item.id === id)) {
+    return { kind: "ok", id };
+  }
+  return { kind: "error", message: staffMessages.unavailable };
+}
+
 export const customerNotFoundMessage =
   "더 이상 없는 고객이에요. 목록을 새로 불러왔으니 다시 선택해주세요.";
 
@@ -190,6 +273,7 @@ export function reservationInputSchema(choices: ReservationChoices) {
   return z
     .object({
       customerId: z.string(),
+      staffId: z.string(),
       treatmentIds: z.array(z.string()),
       date: z.string(),
       startTime: z.string(),
@@ -209,6 +293,9 @@ export function reservationInputSchema(choices: ReservationChoices) {
         else if (values.customerId === "") fail("customerId", "고객을 선택해주세요.");
         else fail("customerId", "목록에 없는 고객이에요. 다시 선택해주세요.");
       }
+
+      const staff = staffIdOf(values.staffId, choices);
+      if (staff.kind === "error") fail("staffId", staff.message);
 
       const snapshot = checkedTreatments(values.treatmentIds, choices);
       const treatments = snapshot.kind === "ok" ? snapshot.treatments : [];
@@ -231,7 +318,7 @@ export function reservationInputSchema(choices: ReservationChoices) {
         fail("startTime", "시작 시각을 분 단위로 다시 입력해주세요.");
       }
 
-      if (failed || !customer) return z.NEVER;
+      if (failed || !customer || staff.kind === "error") return z.NEVER;
 
       const { schedule } = previewSchedule(values, choices);
       if (!schedule) {
@@ -242,6 +329,7 @@ export function reservationInputSchema(choices: ReservationChoices) {
 
       return {
         customerId: customer.id,
+        staffId: staff.id,
         treatmentIds: treatments.map((item) => item.id),
         startAt: schedule.startAt,
       };
@@ -264,6 +352,8 @@ export function rejectionErrors(reason: RejectionReason): ReservationFieldErrors
   switch (reason) {
     case "customer_not_found":
       return { customerId: customerNotFoundMessage };
+    case "staff_unavailable":
+      return { staffId: staffMessages.unavailable };
     case "treatment_not_found":
       return { treatmentIds: treatmentMessages.notFound };
     case "schedule_out_of_range":

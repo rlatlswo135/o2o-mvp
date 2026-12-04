@@ -1,6 +1,7 @@
 import type {
   ReservationCustomer,
   ReservationInput,
+  ReservationStaff,
   ReservationTreatment,
 } from "@o2o/shared/contracts";
 import type { FormEvent } from "react";
@@ -32,6 +33,7 @@ import {
   previewSchedule,
   reservationFieldNames,
   reservationInputSchema,
+  staffField,
   treatmentRows,
 } from "@/features/reservations/reservations.schema.ts";
 import {
@@ -39,6 +41,7 @@ import {
   formatMinutes,
   formatTotal,
 } from "@/features/reservations/reservations.util.ts";
+import { staffQueries } from "@/features/staff/staff.api.ts";
 import { treatmentQueries } from "@/features/treatments/treatments.api.ts";
 import { formatPhone } from "@/shared/format/phone.ts";
 import { Button, Field, Input, Select } from "@/shared/ui";
@@ -47,10 +50,11 @@ import { colors, controls } from "@/shared/ui/theme.stylex.ts";
 // idle: 입력 가능, saving: 저장 중, locked: 수정 대상이 사라졌거나 취소돼 더 고칠 수 없음
 export type ReservationFormStatus = "idle" | "saving" | "locked";
 
-// 수정하는 예약에 저장된 고객·시술(예약 당시 값)
+// 수정하는 예약에 저장된 고객·시술·담당자(예약 당시 값)
 export type KeptChoices = {
   customer: ReservationCustomer;
   treatments: ReadonlyArray<ReservationTreatment>;
+  staff: ReservationStaff;
 };
 
 export type ReservationFormProps = {
@@ -91,18 +95,22 @@ export function ReservationForm({
   const locked = status === "locked";
   const customersQuery = useQuery(customerQueries.list());
   const treatmentsQuery = useQuery(treatmentQueries.list());
+  const staffQuery = useQuery(staffQueries.list());
   // 체크할 때 본 시술 값. 체크한 채로 목록에서 사라지면 이 값으로 보여준다
   const [seenTreatments, setSeenTreatments] = useState<ReadonlyArray<ReservationTreatment>>([]);
   const customerKind = choiceKind(customersQuery);
   const treatmentKind = choiceKind(treatmentsQuery);
+  const staffKind = choiceKind(staffQuery);
   const customers = (customersQuery.data ?? []).toSorted(
     (a, b) => a.name.localeCompare(b.name, "ko") || a.phone.localeCompare(b.phone),
   );
   const choices: ReservationChoices = {
     customers: { kind: customerKind, items: customers },
     treatments: { kind: treatmentKind, items: treatmentsQuery.data ?? [] },
+    staff: { kind: staffKind, items: staffQuery.data ?? [] },
     keptCustomer: kept?.customer ?? null,
     keptTreatments: kept?.treatments ?? [],
+    keptStaff: kept?.staff ?? null,
     seenTreatments,
   };
   const schema = reservationInputSchema(choices);
@@ -154,6 +162,9 @@ export function ReservationForm({
   };
 
   const customerNoteId = `${baseId}-customer-note`;
+  const staffNoteId = `${baseId}-staff-note`;
+  const staff = staffField(choices);
+  const staffListed = staffKind === "ready" || staffKind === "empty";
   const treatmentNoteId = `${baseId}-treatment-note`;
   const keptCustomer = kept?.customer ?? null;
   const customerListed = customerKind === "ready" || customerKind === "empty";
@@ -237,6 +248,47 @@ export function ReservationForm({
               </Field>
             )}
           </form.Field>
+
+          {/* 쓰는 담당자가 한 명이면 칸 없이 그 담당자로 저장한다 */}
+          {staff.kind === "shown" && (
+            <form.Field name="staffId">
+              {(field) => (
+                <Field label="담당자" error={firstError(field.state.meta.errors)} required>
+                  <Select
+                    name={field.name}
+                    value={field.state.value}
+                    disabled={saving || locked}
+                    aria-describedby={staffKind === "ready" ? undefined : staffNoteId}
+                    onChange={(event) => field.handleChange(event.target.value)}
+                  >
+                    {/* 등록은 미리 골라 두지 않는다. 미리 골라 두면 남의 매출로 잘못 잡힌다 */}
+                    {!kept && (
+                      <option value="">
+                        {staffListed
+                          ? "담당자를 선택해주세요"
+                          : staffChoiceLabels[staffKind === "loading" ? "loading" : "failed"]}
+                      </option>
+                    )}
+                    {staff.options.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                  <ChoiceNote
+                    id={staffNoteId}
+                    kind={staffKind}
+                    subject="담당자"
+                    to="/staff"
+                    toLabel="담당자 화면으로 이동"
+                    disabled={saving}
+                    onRetry={() => void staffQuery.refetch()}
+                    onNavigate={onClose}
+                  />
+                </Field>
+              )}
+            </form.Field>
+          )}
 
           <form.Field name="treatmentIds">
             {(field) => {
@@ -374,11 +426,16 @@ const choiceLabels = {
   empty: "등록된 고객이 없어요",
 } as const;
 
+const staffChoiceLabels = {
+  loading: "담당자 목록을 불러오는 중…",
+  failed: "담당자 목록을 불러오지 못했어요",
+} as const;
+
 type ChoiceNoteProps = {
   id: string;
   kind: ChoiceKind;
   subject: string;
-  to: "/customers" | "/treatments";
+  to: "/customers" | "/treatments" | "/staff";
   toLabel: string;
   disabled: boolean;
   onRetry: () => void;
@@ -418,7 +475,8 @@ function ChoiceNote({
     case "empty":
       return (
         <p id={id} {...stylex.props(styles.note)}>
-          등록된 {subject}이 없어요.{" "}
+          등록된 {subject}
+          {subject === "담당자" ? "가" : "이"} 없어요.{" "}
           <Link
             to={to}
             onClick={() => {

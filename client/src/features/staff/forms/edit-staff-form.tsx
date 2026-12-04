@@ -49,8 +49,8 @@ export function EditStaffForm({ member, onClose }: EditStaffFormProps) {
           case "updated":
             onClose();
             toast.success({
-              title: "담당자 이름을 바꿨어요.",
-              description: `${result.member.name}(으)로 저장했어요.`,
+              title: "담당자를 수정했어요.",
+              description: `${result.member.name} 담당자의 이름을 저장했어요.`,
             });
             break;
           case "duplicate":

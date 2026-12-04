@@ -10,6 +10,7 @@ import { api, isRejection } from "@/shared/api/api.ts";
 import type { CancelInput } from "./reservations.schema.ts";
 
 import { customerQueries } from "../customers/customers.api.ts";
+import { staffQueries } from "../staff/staff.api.ts";
 import { treatmentQueries } from "../treatments/treatments.api.ts";
 
 export type ReservationListParams = { date: string; includeCancelled: boolean };
@@ -103,6 +104,9 @@ function rejectionOf(
     }
     if (reason === "treatment_not_found") {
       void queryClient.invalidateQueries({ queryKey: treatmentQueries.list().queryKey });
+    }
+    if (reason === "staff_unavailable") {
+      void queryClient.invalidateQueries({ queryKey: staffQueries.list().queryKey });
     }
     return { kind: "rejected", reason };
   }

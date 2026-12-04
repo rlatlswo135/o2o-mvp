@@ -86,7 +86,13 @@ export function CreateReservationForm({ viewDate, onFinish, onClose }: CreateRes
       title="새 예약 등록"
       closeLabel="등록 닫기"
       submitLabel="예약 저장"
-      defaultValues={{ customerId: "", treatmentIds: [], date: viewDate, startTime: "" }}
+      defaultValues={{
+        customerId: "",
+        staffId: "",
+        treatmentIds: [],
+        date: viewDate,
+        startTime: "",
+      }}
       kept={null}
       status={saving ? "saving" : "idle"}
       notice={notice}
