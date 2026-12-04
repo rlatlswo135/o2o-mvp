@@ -32,6 +32,7 @@ type ListContextValue = {
   state: ListState<unknown>;
   retry: () => void;
   sectionRef: RefObject<HTMLElement | null>;
+  paginate: boolean;
 };
 
 const ListContext = createContext<ListContextValue | null>(null);
@@ -70,6 +71,7 @@ function Root<TData extends RowData>({
   columns,
   getRowId,
   pagination,
+  paginate = true,
   children,
 }: DataTableRootProps<TData>) {
   const titleId = useId();
@@ -79,6 +81,7 @@ function Root<TData extends RowData>({
     columns,
     getRowId,
     pagination,
+    paginate,
   });
 
   const list: ListContextValue = {
@@ -86,6 +89,7 @@ function Root<TData extends RowData>({
     state: resolveListState(query),
     retry: () => void query.refetch(),
     sectionRef,
+    paginate,
   };
 
   return (
@@ -177,9 +181,10 @@ function PageSize() {
 // 머리말에서는 등록 버튼과, 목록 머리에서는 작은 버튼과 높이를 맞춘다
 function PageSizeSelect({ size }: { size: "button" | "small" }) {
   const selectId = useId();
+  const { paginate } = useList();
   const table = useTableContext();
   const hasRows = useHasRows();
-  if (!hasRows) return null;
+  if (!paginate || !hasRows) return null;
 
   return (
     <div {...stylex.props(styles.pageSize)}>

@@ -61,14 +61,27 @@ export type DataTableEngineOptions<TData extends RowData> = {
   getRowId: (row: TData) => string;
   /** 생략하면 받은 전체 목록을 화면에서 나눈다. */
   pagination?: ManualPagination | undefined;
+  /** false면 페이지로 나누지 않고 받은 행을 모두 그린다. 몇 건뿐인 목록에 쓴다. */
+  paginate?: boolean | undefined;
 };
+
+const noPaging = () => {};
 
 export function useDataTableEngine<TData extends RowData>({
   data,
   columns,
   getRowId,
-  pagination: manual,
+  pagination: serverPagination,
+  paginate = true,
 }: DataTableEngineOptions<TData>) {
+  // 나누지 않는 목록은 받은 행 전체를 한 페이지로 둔 바깥 상태처럼 다뤄 행을 자르지 않는다
+  const manual: ManualPagination | undefined = paginate
+    ? serverPagination
+    : {
+        state: { pageIndex: 0, pageSize: Math.max(1, data.length) },
+        onChange: noPaging,
+        rowCount: data.length,
+      };
   const [clientPagination, setClientPagination] = useState(initialPagination);
   const [rowCount, setRowCount] = useState(data.length);
 

@@ -500,6 +500,32 @@ describe("DataTable 조합", () => {
     expect(pageButton(html, "이전 페이지")).not.toContain("aria-disabled");
   });
 
+  it("나누지 않는 목록(paginate false)은 받은 행을 모두 그리고 머리말에 페이지 크기를 두지 않는다", () => {
+    const html = renderToStaticMarkup(
+      <DataTable.Root
+        title="담당자 목록"
+        titleHeading={false}
+        query={query({})}
+        columns={columns}
+        getRowId={getRowId}
+        paginate={false}
+      >
+        <DataTable.PageHeader
+          title="담당자"
+          count={(count) => `전체 ${count}명`}
+          description="설명"
+          actions={<button type="button">등록</button>}
+        />
+        <DataTable.Content />
+      </DataTable.Root>,
+    );
+
+    expect(bodyRows(html)).toHaveLength(23);
+    expect(html).toContain(">전체 23명</p>");
+    expect(html).not.toContain("<select");
+    expect(html).toContain(">등록</button>");
+  });
+
   it("상태 슬롯을 생략하면 공통 기본 표현을 쓴다", () => {
     const withDefaults = (state: Partial<DataTableQuery<Row>>) =>
       renderToStaticMarkup(

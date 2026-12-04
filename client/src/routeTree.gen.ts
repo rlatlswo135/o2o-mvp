@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppCustomersRouteImport } from './routes/_app.customers'
 import { Route as AppReservationsRouteImport } from './routes/_app.reservations'
 import { Route as AppSettingsRouteImport } from './routes/_app.settings'
+import { Route as AppStaffRouteImport } from './routes/_app.staff'
 import { Route as AppTreatmentsRouteImport } from './routes/_app.treatments'
 
 const IndexRoute = IndexRouteImport.update({
@@ -46,6 +47,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
+const AppStaffRoute = AppStaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTreatmentsRoute = AppTreatmentsRouteImport.update({
   id: '/treatments',
   path: '/treatments',
@@ -58,6 +64,7 @@ export interface FileRoutesByFullPath {
   '/customers': typeof AppCustomersRoute
   '/reservations': typeof AppReservationsRoute
   '/settings': typeof AppSettingsRoute
+  '/staff': typeof AppStaffRoute
   '/treatments': typeof AppTreatmentsRoute
 }
 export interface FileRoutesByTo {
@@ -66,6 +73,7 @@ export interface FileRoutesByTo {
   '/customers': typeof AppCustomersRoute
   '/reservations': typeof AppReservationsRoute
   '/settings': typeof AppSettingsRoute
+  '/staff': typeof AppStaffRoute
   '/treatments': typeof AppTreatmentsRoute
 }
 export interface FileRoutesById {
@@ -76,6 +84,7 @@ export interface FileRoutesById {
   '/_app/customers': typeof AppCustomersRoute
   '/_app/reservations': typeof AppReservationsRoute
   '/_app/settings': typeof AppSettingsRoute
+  '/_app/staff': typeof AppStaffRoute
   '/_app/treatments': typeof AppTreatmentsRoute
 }
 export interface FileRouteTypes {
@@ -86,6 +95,7 @@ export interface FileRouteTypes {
     | '/customers'
     | '/reservations'
     | '/settings'
+    | '/staff'
     | '/treatments'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -94,6 +104,7 @@ export interface FileRouteTypes {
     | '/customers'
     | '/reservations'
     | '/settings'
+    | '/staff'
     | '/treatments'
   id:
     | '__root__'
@@ -103,6 +114,7 @@ export interface FileRouteTypes {
     | '/_app/customers'
     | '/_app/reservations'
     | '/_app/settings'
+    | '/_app/staff'
     | '/_app/treatments'
   fileRoutesById: FileRoutesById
 }
@@ -156,6 +168,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/staff': {
+      id: '/_app/staff'
+      path: '/staff'
+      fullPath: '/staff'
+      preLoaderRoute: typeof AppStaffRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/treatments': {
       id: '/_app/treatments'
       path: '/treatments'
@@ -170,6 +189,7 @@ interface AppRouteChildren {
   AppCustomersRoute: typeof AppCustomersRoute
   AppReservationsRoute: typeof AppReservationsRoute
   AppSettingsRoute: typeof AppSettingsRoute
+  AppStaffRoute: typeof AppStaffRoute
   AppTreatmentsRoute: typeof AppTreatmentsRoute
 }
 
@@ -177,6 +197,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppCustomersRoute: AppCustomersRoute,
   AppReservationsRoute: AppReservationsRoute,
   AppSettingsRoute: AppSettingsRoute,
+  AppStaffRoute: AppStaffRoute,
   AppTreatmentsRoute: AppTreatmentsRoute,
 }
 
