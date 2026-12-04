@@ -19,10 +19,37 @@ import { setStaffActive, staffMutationKeys, staffQueries } from "./staff.api.ts"
 
 export type StaffListProps = {
   actions?: ReactNode;
+  onEdit: (member: StaffMember, trigger: HTMLButtonElement) => void;
+  editingId?: number | undefined;
 };
 
-export function StaffList({ actions }: StaffListProps) {
+export function StaffList({ actions, onEdit, editingId }: StaffListProps) {
   const query = useQuery(staffQueries.list());
+
+  const columns = [
+    ...nameColumns,
+    columnHelper.display({
+      id: "actions",
+      header: "관리",
+      meta: { align: "end" },
+      // 버튼 순서는 항상 수정 → 상태라 수정의 세로 줄이 맞는다. 기본 담당자는 쓰지 않음으로 바꿀 수 없다
+      cell: ({ row: { original: member } }) => (
+        <span {...stylex.props(styles.manage)}>
+          <Button
+            variant="secondary"
+            size="small"
+            aria-label={`${member.name} 담당자 수정`}
+            aria-haspopup="dialog"
+            aria-expanded={member.id === editingId}
+            onClick={(event) => onEdit(member, event.currentTarget)}
+          >
+            수정
+          </Button>
+          {!member.isDefault && <ActiveToggle member={member} />}
+        </span>
+      ),
+    }),
+  ];
 
   return (
     <DataTable.Root
@@ -120,7 +147,7 @@ const styles = stylex.create({
 
 const columnHelper = createAppColumnHelper<StaffMember>();
 
-const columns = columnHelper.columns([
+const nameColumns = columnHelper.columns([
   columnHelper.accessor("name", {
     header: "이름",
     cell: ({ row: { original: member } }) => (
@@ -130,17 +157,6 @@ const columns = columnHelper.columns([
         </span>
         {member.isDefault && <Badge tone="info">기본</Badge>}
         {!member.active && <Badge tone="neutral">쓰지 않음</Badge>}
-      </span>
-    ),
-  }),
-  columnHelper.display({
-    id: "actions",
-    header: "관리",
-    meta: { align: "end" },
-    // 기본 담당자는 쓰지 않음으로 바꿀 수 없어 상태 버튼이 없다
-    cell: ({ row: { original: member } }) => (
-      <span {...stylex.props(styles.manage)}>
-        {!member.isDefault && <ActiveToggle member={member} />}
       </span>
     ),
   }),
