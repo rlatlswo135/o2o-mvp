@@ -24,6 +24,7 @@ import { TransactionService } from '@/shared/transaction/transaction.service.js'
 import type { ReservationDraft } from './reservations.repository.js';
 
 import { CustomersRepository } from '../customers/customers.repository.js';
+import { StaffRepository } from '../staff/staff.repository.js';
 import { TreatmentsRepository } from '../treatments/treatments.repository.js';
 import { ReservationsRepository } from './reservations.repository.js';
 
@@ -33,6 +34,7 @@ export class ReservationsService {
     private readonly transaction: TransactionService,
     private readonly reservations: ReservationsRepository,
     private readonly customers: CustomersRepository,
+    private readonly staff: StaffRepository,
     private readonly treatments: TreatmentsRepository,
   ) {}
 
@@ -50,6 +52,9 @@ export class ReservationsService {
       const customer = await this.resolveCustomer(input.customerId, tx);
       if (customer.kind === 'rejected') return customer;
 
+      const staff = await this.resolveStaff(input.staffId, tx);
+      if (staff.kind === 'rejected') return staff;
+
       const treatments = await this.snapshotTreatments(input.treatmentIds, tx);
       if (treatments.kind === 'rejected') return treatments;
 
@@ -59,6 +64,7 @@ export class ReservationsService {
       const reservation = await this.reservations.insert(
         {
           customer: customer.customer,
+          staff: staff.staff,
           treatments: treatments.snapshot,
           startAt: input.startAt,
           endAt: endAt.endAt,
@@ -71,7 +77,7 @@ export class ReservationsService {
 
   // 먼저 본문 행을 잠그고 읽은 뒤 판단한다. 같은 예약을 다루는 수정·취소는 이 잠금 앞에서 줄을 서므로
   // 읽은 '미취소'가 쓰기 때까지 유지된다(I5). 그대로 둔 고객·시술은 예약 당시 값을 쓰고, 새로 고른 것만
-  // 마스터에서 확인한다(I3). 종료 시각은 합친 스냅샷으로 다시 계산한다(I1).
+  // 마스터에서 확인한다(I3). 담당자도 같다. 종료 시각은 합친 스냅샷으로 다시 계산한다(I1).
   updateReservation(input: ReservationUpdateInput): Promise<UpdateReservationResult> {
     return this.transaction.run(async (tx) => {
       const current = await this.reservations.findForUpdate(input.id, tx);
@@ -85,6 +91,14 @@ export class ReservationsService {
           : await this.resolveCustomer(input.customerId, tx);
 
       if (customer.kind === 'rejected') return customer;
+
+      // 그대로 둔 담당자는 지금 쓰지 않는 담당자여도 예약 당시 값으로 둔다
+      const staff =
+        input.staffId === current.staff.id
+          ? { kind: 'ok' as const, staff: current.staff }
+          : await this.resolveStaff(input.staffId, tx);
+
+      if (staff.kind === 'rejected') return staff;
 
       const kept = new Map(current.treatments.map((item) => [item.id, item]));
       const added = await this.snapshotTreatments(
@@ -104,6 +118,7 @@ export class ReservationsService {
         current.id,
         {
           customer: customer.customer,
+          staff: staff.staff,
           treatments: snapshot,
           startAt: input.startAt,
           endAt: endAt.endAt,
@@ -137,6 +152,18 @@ export class ReservationsService {
     const customer = await this.customers.findById(customerId, tx);
     if (!customer) return { kind: 'rejected', reason: 'customer_not_found' };
     return { kind: 'ok', customer };
+  }
+
+  /** 새로 고른 담당자는 있고 쓰는 담당자여야 한다. 없음·쓰지 않음은 화면 문구가 같아 한 사유로 거절한다. */
+  private async resolveStaff(
+    staffId: number,
+    tx: Transaction,
+  ): Promise<
+    ServiceResult<'ok', { staff: ReservationDraft['staff'] }> | Rejected<ReservationRejection>
+  > {
+    const member = await this.staff.findById(staffId, tx);
+    if (!member?.active) return { kind: 'rejected', reason: 'staff_unavailable' };
+    return { kind: 'ok', staff: { id: member.id, name: member.name } };
   }
 
   /** 받은 id 순서대로 마스터 값을 스냅샷으로 만든다. 수정에서는 새로 고른 id만 넘긴다(I3). */

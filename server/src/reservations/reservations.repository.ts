@@ -1,4 +1,9 @@
-import type { Reservation, ReservationCustomer, ReservationTreatment } from '@o2o/shared/contracts';
+import type {
+  Reservation,
+  ReservationCustomer,
+  ReservationStaff,
+  ReservationTreatment,
+} from '@o2o/shared/contracts';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
 import { reservations, reservationTreatments } from '@db/schemas/reservations.schema.js';
@@ -15,9 +20,10 @@ import {
   toReservationTreatmentInserts,
 } from './reservations.mapper.js';
 
-/** 저장할 예약. 고객·시술 스냅샷과 종료 시각은 서비스가 확인·계산해서 정한다. */
+/** 저장할 예약. 고객·담당자·시술 스냅샷과 종료 시각은 서비스가 확인·계산해서 정한다. */
 export type ReservationDraft = {
   customer: ReservationCustomer;
+  staff: ReservationStaff;
   treatments: ReservationTreatment[];
   startAt: number;
   endAt: number;

@@ -11,6 +11,8 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, desc, eq, not } from 'drizzle-orm';
 import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
+import type { Transaction } from '@/shared/transaction/transaction.service.js';
+
 import { isUniqueViolation } from '@/shared/errors/postgres-error.js';
 
 @Injectable()
@@ -22,8 +24,8 @@ export class StaffRepository {
     return this.db.select().from(staff).orderBy(desc(staff.isDefault), asc(staff.id));
   }
 
-  async findById(id: number): Promise<StaffMember | undefined> {
-    const [member] = await this.db.select().from(staff).where(eq(staff.id, id)).limit(1);
+  async findById(id: number, tx?: Transaction): Promise<StaffMember | undefined> {
+    const [member] = await (tx ?? this.db).select().from(staff).where(eq(staff.id, id)).limit(1);
     return member;
   }
 

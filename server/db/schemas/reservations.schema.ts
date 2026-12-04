@@ -12,7 +12,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 // 고객·시술은 예약 당시 값(스냅샷)으로 저장한다. 마스터를 바꾸거나 지워도 과거 예약은 그대로다.
-// 그래서 customer_id·treatment_id에는 외래 키를 걸지 않는다. 걸면 고객 삭제가 막히거나(restrict) 예약까지 지워진다(cascade).
+// 그래서 customer_id·treatment_id·staff_id에는 외래 키를 걸지 않는다. 걸면 고객 삭제가 막히거나(restrict) 예약까지 지워진다(cascade).
 // id는 identity라 다시 쓰이지 않으므로 '같은 고객·시술을 유지'하는 수정을 id로 판단할 수 있다.
 export const reservations = pgTable(
   'reservations',
@@ -21,6 +21,9 @@ export const reservations = pgTable(
     customerId: integer().notNull(),
     customerName: text().notNull(),
     customerPhone: text().notNull(),
+    // 담당자도 예약 당시 id·이름이다. 담당자 이름을 바꾸거나 쓰지 않음으로 바꿔도 과거 예약은 그대로다
+    staffId: integer().notNull(),
+    staffName: text().notNull(),
     startAt: timestamp({ withTimezone: true }).notNull(),
     endAt: timestamp({ withTimezone: true }).notNull(),
     // 처음 취소한 시각·사유. 한 번 채우면 덮어쓰지 않는다

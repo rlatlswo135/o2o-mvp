@@ -23,6 +23,7 @@ export function toReservation(
   return {
     id: row.id,
     customer: { id: row.customerId, name: row.customerName, phone: row.customerPhone },
+    staff: { id: row.staffId, name: row.staffName },
     treatments: treatmentRows.map(({ treatmentId, name, duration }) => ({
       id: treatmentId,
       name,
@@ -59,6 +60,8 @@ export function toReservationInsert(draft: ReservationDraft): ReservationInsert 
     customerId: draft.customer.id,
     customerName: draft.customer.name,
     customerPhone: draft.customer.phone,
+    staffId: draft.staff.id,
+    staffName: draft.staff.name,
     startAt: new Date(draft.startAt),
     endAt: new Date(draft.endAt),
   };

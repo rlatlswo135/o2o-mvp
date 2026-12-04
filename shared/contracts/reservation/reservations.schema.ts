@@ -17,6 +17,12 @@ export const reservationCustomerSchema = z.object({
   phone: z.string(),
 });
 
+// 예약 당시 담당자. 담당자 이름을 바꾸거나 쓰지 않음으로 바꿔도 그대로다
+export const reservationStaffSchema = z.object({
+  id: z.number().int().positive(),
+  name: z.string(),
+});
+
 export const reservationTreatmentSchema = z.object({
   id: z.number().int().positive(),
   name: z.string(),
@@ -26,6 +32,7 @@ export const reservationTreatmentSchema = z.object({
 export const reservationSchema = z.object({
   id: z.number().int().positive(),
   customer: reservationCustomerSchema,
+  staff: reservationStaffSchema,
   // 고른 순서가 아니라 요청에 담긴 순서다
   treatments: z.array(reservationTreatmentSchema).min(1),
   startAt: z.number().int(),
@@ -42,9 +49,11 @@ export const reservationListQuerySchema = z.object({
   includeCancelled: z.stringbool().default(false),
 });
 
-// 이름·소요시간·종료 일시는 보내지 않는다. 서버가 고객·시술을 확인해 스냅샷과 종료 일시를 정한다.
+// 이름·소요시간·종료 일시는 보내지 않는다. 서버가 고객·시술·담당자를 확인해 스냅샷과 종료 일시를 정한다.
 export const reservationInputSchema = z.object({
   customerId: recordIdSchema,
+  // 수정에서 예약 당시 담당자를 그대로 두면 그 담당자가 지금 쓰지 않는 담당자여도 저장된다
+  staffId: recordIdSchema,
   treatmentIds: z
     .array(recordIdSchema)
     .min(1, "시술을 1개 이상 선택해주세요.")
@@ -79,6 +88,8 @@ export const reservationRejectionSchema = z.discriminatedUnion("reason", [
   }),
   // 시술 시간 합이 너무 길어 종료 일시를 계산할 수 없음
   z.object({ reason: z.literal("schedule_out_of_range") }),
+  // 새로 고른 담당자가 없거나 쓰지 않는 담당자임. 화면 문구가 하나라 둘을 나누지 않는다
+  z.object({ reason: z.literal("staff_unavailable") }),
 ]);
 
 // 이미 취소된 예약(409). 재조회에 기대지 않도록 서버가 확인한 예약을 함께 준다
@@ -88,6 +99,7 @@ export const reservationCancelledSchema = z.object({
 
 export type Reservation = z.output<typeof reservationSchema>;
 export type ReservationCustomer = z.output<typeof reservationCustomerSchema>;
+export type ReservationStaff = z.output<typeof reservationStaffSchema>;
 export type ReservationTreatment = z.output<typeof reservationTreatmentSchema>;
 export type ReservationListQuery = z.input<typeof reservationListQuerySchema>;
 export type ReservationInput = z.output<typeof reservationInputSchema>;
