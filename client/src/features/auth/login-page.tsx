@@ -35,14 +35,6 @@ export function LoginPage() {
         </div>
 
         <div {...stylex.props(styles.body)}>
-          <div id={noticeId}>
-            <Notice
-              tone="info"
-              title="인증 연결 예정"
-              description="아직 로그인 기능이 연결되지 않았어요. 입력한 내용은 전송·저장되지 않아요."
-            />
-          </div>
-
           <form
             noValidate
             aria-describedby={noticeId}
@@ -64,6 +56,15 @@ export function LoginPage() {
               </p>
             </div>
           </form>
+
+          {/* 입력이 먼저 보이도록 안내는 폼 뒤(넓은 화면은 오른쪽 열)에 둔다. 폼은 id로 이 안내를 읽는다 */}
+          <div id={noticeId}>
+            <Notice
+              tone="info"
+              title="인증 연결 예정"
+              description="아직 로그인 기능이 연결되지 않았어요. 입력한 내용은 전송·저장되지 않아요."
+            />
+          </div>
         </div>
       </main>
     </div>
@@ -180,17 +181,24 @@ const styles = stylex.create({
       [breakpoints.compact]: "normal",
     },
   },
+  // 폼 400px │ 안내 320px. 왼쪽 칸 208px와 여백을 더하면 1008px라 1024px부터 두 열이 들어간다
   body: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "24px",
-    maxWidth: "400px",
+    display: "grid",
+    gridTemplateColumns: {
+      default: "minmax(0, 400px) minmax(0, 320px)",
+      [breakpoints.compact]: "minmax(0, 400px)",
+    },
+    alignItems: "start",
+    alignContent: "start",
+    gap: {
+      default: "32px",
+      [breakpoints.compact]: "24px",
+    },
     paddingBlock: "24px",
     paddingInline: {
       default: "24px",
       [breakpoints.compact]: "16px",
     },
-    boxSizing: "content-box",
   },
   form: {
     display: "flex",
@@ -208,6 +216,5 @@ const styles = stylex.create({
     color: colors.textMuted,
     fontSize: "12px",
     lineHeight: "18px",
-    textAlign: "center",
   },
 });
