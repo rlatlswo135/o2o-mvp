@@ -6,9 +6,11 @@ import { useId } from "react";
 import { Brand } from "@/shared/brand/brand.tsx";
 import { Button, Field, Input, Notice } from "@/shared/ui";
 
-import { colors, radius, shadows } from "../../shared/ui/theme.stylex.ts";
+import { breakpoints } from "../../shared/ui/breakpoints.stylex.ts";
+import { colors } from "../../shared/ui/theme.stylex.ts";
 
 // 인증 방식이 정해지기 전의 화면 확인용 폼. 입력값은 전송·저장하지 않는다(name 속성도 두지 않는다).
+// 업무 화면(_app)과 같은 틀을 빌리되 메뉴와 '로그인 연결 전' 표시는 두지 않는다.
 export function LoginPage() {
   const noticeId = useId();
   const laterId = useId();
@@ -20,26 +22,19 @@ export function LoginPage() {
 
   return (
     <div {...stylex.props(styles.page)}>
-      <aside aria-hidden="true" {...stylex.props(styles.brandPanel)}>
-        <span {...stylex.props(styles.brandRow)}>
-          <Brand />
-        </span>
-        <span {...stylex.props(styles.swatches)}>
-          {swatches.map((swatch) => (
-            <span key={swatch.color} {...stylex.props(styles.swatch, swatch.style)} />
-          ))}
-        </span>
+      {/* 화면 이름은 제목이 알리므로 브랜드 칸은 장식으로 둔다 */}
+      <aside aria-hidden="true" {...stylex.props(styles.side)}>
+        <Brand />
         <p {...stylex.props(styles.tagline)}>샵 운영을 한곳에서.</p>
       </aside>
 
       <main {...stylex.props(styles.main)}>
-        <div {...stylex.props(styles.card)}>
-          <div {...stylex.props(styles.heading)}>
-            <p {...stylex.props(styles.eyebrow)}>OWNER SIGN IN</p>
-            <h1 {...stylex.props(styles.title)}>사장님 로그인</h1>
-            <p {...stylex.props(styles.description)}>샵 운영 화면에 들어가려면 로그인해요.</p>
-          </div>
+        <div {...stylex.props(styles.header)}>
+          <h1 {...stylex.props(styles.title)}>사장님 로그인</h1>
+          <p {...stylex.props(styles.description)}>샵 운영 화면에 들어가려면 로그인해요.</p>
+        </div>
 
+        <div {...stylex.props(styles.body)}>
           <div id={noticeId}>
             <Notice
               tone="info"
@@ -75,105 +70,51 @@ export function LoginPage() {
   );
 }
 
-const desktop = "@media (min-width: 1024px)";
-const narrow = "@media (max-width: 719px)";
-
+// 왼쪽 칸은 _app의 세로 메뉴, 머리말은 설정 화면 머리말(DataTable.PageHeader와 같은 수치)과 같은 값이다.
+// 1024px 미만에서는 왼쪽 칸이 위쪽 한 줄로 접힌다.
 const styles = stylex.create({
   page: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "minmax(0, 1fr)",
-      [desktop]: "minmax(400px, 44%) minmax(0, 1fr)",
+    display: {
+      default: "grid",
+      [breakpoints.compact]: "flex",
     },
-    gridTemplateRows: {
-      default: "auto 1fr",
-      [desktop]: "auto",
-    },
+    flexDirection: "column",
+    gridTemplateColumns: "208px minmax(0, 1fr)",
     minHeight: "100dvh",
-    backgroundColor: colors.canvas,
     color: colors.text,
   },
-  brandPanel: {
-    position: "relative",
+  side: {
     display: "flex",
     flexDirection: {
-      default: "row",
-      [desktop]: "column",
+      default: "column",
+      [breakpoints.compact]: "row",
     },
     alignItems: {
-      default: "flex-end",
-      [desktop]: "stretch",
+      default: "flex-start",
+      [breakpoints.compact]: "center",
     },
     justifyContent: "space-between",
-    height: {
-      default: "200px",
-      [narrow]: "148px",
-      [desktop]: "auto",
+    gap: "12px",
+    paddingBlock: {
+      default: "16px",
+      [breakpoints.compact]: "12px",
     },
-    padding: {
-      default: "24px",
-      [narrow]: "16px",
-      [desktop]: "40px",
+    paddingInline: "16px",
+    backgroundColor: colors.canvas,
+    borderRightWidth: {
+      default: "1px",
+      [breakpoints.compact]: 0,
     },
-    overflow: "hidden",
-    backgroundImage: `linear-gradient(180deg, #f6e3da 0%, ${colors.canvas} 100%)`,
-  },
-  brandRow: {
-    position: {
-      default: "absolute",
-      [desktop]: "static",
-    },
-    top: {
-      default: "24px",
-      [narrow]: "16px",
-    },
-    left: {
-      default: "24px",
-      [narrow]: "16px",
-    },
-    display: "flex",
-  },
-  swatches: {
-    display: "flex",
-    alignItems: "flex-end",
-    gap: {
-      default: "8px",
-      [desktop]: "12px",
-    },
-    marginBlock: {
+    borderBottomWidth: {
       default: 0,
-      [desktop]: "40px 24px",
+      [breakpoints.compact]: "1px",
     },
-    marginInlineStart: {
-      default: "auto",
-      [desktop]: 0,
-    },
-  },
-  swatch: {
-    position: "relative",
-    display: "block",
-    width: {
-      default: "24px",
-      [desktop]: "36px",
-    },
-    borderRadius: "18px",
-    boxShadow: "inset 0 -10px 18px rgba(0, 0, 0, 0.08)",
-    "::after": {
-      content: "''",
-      position: "absolute",
-      top: "12%",
-      left: "22%",
-      width: "18%",
-      height: "38%",
-      borderRadius: radius.pill,
-      backgroundColor: "rgba(255, 255, 255, 0.38)",
-    },
+    borderRightStyle: "solid",
+    borderBottomStyle: "solid",
+    borderRightColor: colors.border,
+    borderBottomColor: colors.border,
   },
   tagline: {
-    display: {
-      default: "none",
-      [desktop]: "block",
-    },
     margin: 0,
     color: colors.textMuted,
     fontSize: "12px",
@@ -181,84 +122,75 @@ const styles = stylex.create({
   },
   main: {
     display: "flex",
-    alignItems: {
-      default: "flex-start",
-      [desktop]: "center",
+    flexDirection: "column",
+    flexGrow: 1,
+    minWidth: 0,
+    backgroundColor: colors.surface,
+  },
+  header: {
+    display: "flex",
+    flexWrap: {
+      default: "nowrap",
+      [breakpoints.compact]: "wrap",
     },
-    justifyContent: "center",
-    padding: {
-      default: "32px 24px",
-      [narrow]: 0,
-      [desktop]: "40px",
+    alignItems: "center",
+    gap: "8px 12px",
+    minHeight: "56px",
+    paddingBlock: {
+      default: "16px",
+      [breakpoints.compact]: "12px",
+    },
+    paddingInline: {
+      default: "24px",
+      [breakpoints.compact]: "16px",
+    },
+    borderBottomWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomColor: colors.border,
+  },
+  title: {
+    alignSelf: "baseline",
+    marginBlock: {
+      default: "4px",
+      [breakpoints.compact]: 0,
+    },
+    marginInline: 0,
+    fontSize: "20px",
+    fontWeight: 650,
+    lineHeight: "24px",
+    whiteSpace: "nowrap",
+  },
+  // 넓은 화면에서는 남는 폭에서 말줄임, 1024px 미만에서는 둘째 줄로 내려 줄바꿈한다
+  description: {
+    alignSelf: "baseline",
+    flexGrow: 1,
+    flexBasis: {
+      default: 0,
+      [breakpoints.compact]: "100%",
+    },
+    minWidth: 0,
+    margin: 0,
+    overflow: "hidden",
+    color: colors.textMuted,
+    fontSize: "13px",
+    lineHeight: "20px",
+    textOverflow: "ellipsis",
+    whiteSpace: {
+      default: "nowrap",
+      [breakpoints.compact]: "normal",
     },
   },
-  card: {
+  body: {
     display: "flex",
     flexDirection: "column",
     gap: "24px",
-    width: "100%",
-    maxWidth: {
-      default: "440px",
-      [narrow]: "none",
-      [desktop]: "400px",
+    maxWidth: "400px",
+    paddingBlock: "24px",
+    paddingInline: {
+      default: "24px",
+      [breakpoints.compact]: "16px",
     },
-    padding: {
-      default: "32px",
-      [narrow]: "24px 16px 32px",
-      [desktop]: 0,
-    },
-    borderWidth: {
-      default: "1px",
-      [narrow]: 0,
-      [desktop]: 0,
-    },
-    borderStyle: "solid",
-    borderColor: colors.border,
-    borderRadius: {
-      default: radius.card,
-      [narrow]: 0,
-    },
-    backgroundColor: {
-      default: colors.surface,
-      [desktop]: "transparent",
-    },
-    boxShadow: {
-      default: shadows.card,
-      [narrow]: "none",
-      [desktop]: "none",
-    },
-  },
-  heading: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "8px",
-  },
-  eyebrow: {
-    margin: 0,
-    color: colors.accent,
-    fontSize: "11px",
-    fontWeight: 700,
-    lineHeight: "16px",
-    letterSpacing: "0.14em",
-  },
-  title: {
-    margin: 0,
-    fontSize: {
-      default: "30px",
-      [narrow]: "24px",
-    },
-    fontWeight: 700,
-    lineHeight: {
-      default: "38px",
-      [narrow]: "32px",
-    },
-    letterSpacing: "-0.02em",
-  },
-  description: {
-    margin: 0,
-    color: colors.textMuted,
-    fontSize: "15px",
-    lineHeight: "24px",
+    boxSizing: "content-box",
   },
   form: {
     display: "flex",
@@ -279,35 +211,3 @@ const styles = stylex.create({
     textAlign: "center",
   },
 });
-
-// 매니큐어 스와치 장식. 데스크톱 패널에서만 크게 보인다.
-const swatchStyles = stylex.create({
-  coral: {
-    height: { default: "72px", [desktop]: "120px" },
-    backgroundColor: "#d9583f",
-  },
-  blush: {
-    height: { default: "58px", [desktop]: "96px" },
-    backgroundColor: "#e9a08c",
-  },
-  rose: {
-    height: { default: "80px", [desktop]: "132px" },
-    backgroundColor: "#c9867a",
-  },
-  wine: {
-    height: { default: "64px", [desktop]: "108px" },
-    backgroundColor: "#8e4b4b",
-  },
-  nude: {
-    height: { default: "56px", [desktop]: "100px" },
-    backgroundColor: "#f2cdbf",
-  },
-});
-
-const swatches = [
-  { color: "coral", style: swatchStyles.coral },
-  { color: "blush", style: swatchStyles.blush },
-  { color: "rose", style: swatchStyles.rose },
-  { color: "wine", style: swatchStyles.wine },
-  { color: "nude", style: swatchStyles.nude },
-];
