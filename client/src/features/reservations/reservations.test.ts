@@ -5,11 +5,14 @@ import { describe, expect, it } from "vite-plus/test";
 import type { ReservationChoices, ReservationFormValues } from "./reservations.schema.ts";
 
 import {
+  correctionInputSchema,
+  paymentInputSchema,
   rejectionErrors,
   reservationInputSchema,
   staffField,
   staffMessages,
 } from "./reservations.schema.ts";
+import { correctedAmount, firstPaymentAmount, prefillAmount } from "./reservations.util.ts";
 
 const owner: StaffMember = { id: 1, name: "사장님", active: true, isDefault: true };
 const jisu: StaffMember = { id: 2, name: "지수", active: true, isDefault: false };
@@ -193,5 +196,147 @@ describe("예약 수정의 담당자 칸", () => {
 describe("서버가 거절한 담당자", () => {
   it("없거나 쓰지 않는 담당자(422)는 담당자 칸 오류로 보인다", () => {
     expect(rejectionErrors("staff_unavailable")).toEqual({ staffId: staffMessages.unavailable });
+  });
+});
+
+// 스키마 결과를 칸 이름과 문구 쌍으로 바꾼다
+function parsed<T>(
+  result:
+    | { success: true; data: T }
+    | { success: false; error: { issues: Array<{ path: PropertyKey[]; message: string }> } },
+) {
+  if (result.success) return { data: result.data };
+  return { errors: result.error.issues.map((issue) => [issue.path[0], issue.message]) };
+}
+
+describe("결제 기록 창의 금액 미리 채우기", () => {
+  const gel = { id: 20, name: "젤 원컬러", duration: 60 };
+  const care = { id: 21, name: "케어", duration: 30 };
+  const prices = [
+    { ...gel, price: 35000 },
+    { ...care, price: 15000 },
+    { id: 22, name: "제거", duration: 20, price: 10000 },
+  ];
+
+  it("담긴 시술의 지금 가격 합계로 채운다", () => {
+    expect(prefillAmount([gel, care], prices)).toBe(50000);
+  });
+
+  it("담긴 시술 중 하나라도 시술 목록에 없으면 비운다", () => {
+    expect(prefillAmount([gel, { id: 99, name: "없는 시술", duration: 10 }], prices)).toBeNull();
+  });
+
+  it("시술 목록을 아직 받지 못했으면 비운다", () => {
+    expect(prefillAmount([gel], undefined)).toBeNull();
+  });
+});
+
+describe("결제 기록 입력", () => {
+  const record = (amount: string, method = "cash") =>
+    parsed(paymentInputSchema.safeParse({ amount, method }));
+
+  it("받은 금액과 수단을 원 단위 정수와 수단 값으로 보낸다. 0원도 받는다", () => {
+    expect(record("45000")).toEqual({ data: { amount: 45000, method: "cash" } });
+    expect(record(" 45,000 ", "card")).toEqual({ data: { amount: 45000, method: "card" } });
+    expect(record("0", "transfer")).toEqual({ data: { amount: 0, method: "transfer" } });
+  });
+
+  it("금액이 비었거나 음수·소수·숫자가 아니거나 범위를 넘으면 금액 칸 오류다", () => {
+    expect(record("")).toEqual({
+      errors: [["amount", "받은 금액을 입력해주세요. 받지 않았다면 0을 입력해요."]],
+    });
+    expect(record("-1000")).toEqual({ errors: [["amount", "0원 이상으로 입력해주세요."]] });
+    expect(record("1000.5")).toEqual({
+      errors: [["amount", "소수 없이 원 단위로 입력해주세요."]],
+    });
+    expect(record("만원")).toEqual({
+      errors: [["amount", "숫자로만 입력해주세요. 예: 45000"]],
+    });
+    expect(record("9007199254740992")).toEqual({
+      errors: [["amount", "입력할 수 있는 금액 범위를 넘었어요."]],
+    });
+  });
+
+  it("수단을 고르지 않으면 수단 칸 오류다", () => {
+    expect(record("45000", "")).toEqual({ errors: [["method", "결제 수단을 골라주세요."]] });
+    expect(record("", "")).toEqual({
+      errors: [
+        ["amount", "받은 금액을 입력해주세요. 받지 않았다면 0을 입력해요."],
+        ["method", "결제 수단을 골라주세요."],
+      ],
+    });
+  });
+});
+
+describe("결제 정정 입력", () => {
+  const correct = (direction: string, amount: string, reason = "5천 원 덜 입력", current = 50000) =>
+    parsed(correctionInputSchema(current).safeParse({ direction, amount, reason }));
+
+  it("더하기·빼기와 금액을 부호 있는 증감액으로, 사유는 앞뒤 공백을 빼서 보낸다", () => {
+    expect(correct("add", "5000", "  5천 원 덜 입력 ")).toEqual({
+      data: { delta: 5000, reason: "5천 원 덜 입력" },
+    });
+    expect(correct("subtract", "10,000")).toEqual({
+      data: { delta: -10000, reason: "5천 원 덜 입력" },
+    });
+    // 정정 후 0원까지는 된다
+    expect(correct("subtract", "50000")).toEqual({
+      data: { delta: -50000, reason: "5천 원 덜 입력" },
+    });
+  });
+
+  it("증감액이 0이거나 비었거나 방향을 고르지 않으면 증감액 칸 오류다", () => {
+    expect(correct("add", "0")).toEqual({
+      errors: [["amount", "증감액을 1원 이상으로 입력해주세요."]],
+    });
+    expect(correct("add", "")).toEqual({
+      errors: [["amount", "증감액을 1원 이상으로 입력해주세요."]],
+    });
+    expect(correct("", "5000")).toEqual({
+      errors: [["amount", "더하기와 빼기 중 하나를 골라주세요."]],
+    });
+    expect(correct("", "")).toEqual({
+      errors: [["amount", "더하기와 빼기 중 하나를 고르고, 증감액을 1원 이상으로 입력해주세요."]],
+    });
+  });
+
+  it("부호·소수·숫자가 아닌 증감액은 형식 오류다", () => {
+    expect(correct("add", "-5000")).toEqual({
+      errors: [["amount", "숫자로만 입력해주세요. 예: 5000"]],
+    });
+    expect(correct("add", "5000.5")).toEqual({
+      errors: [["amount", "소수 없이 원 단위로 입력해주세요."]],
+    });
+  });
+
+  it("정정 후 0원 미만이면 지금 금액과 함께 알리고, 범위를 넘으면 범위 오류다", () => {
+    expect(correct("subtract", "60000")).toEqual({
+      errors: [["amount", "정정 후 금액이 0원보다 작아져요. 지금 금액은 50,000원이에요."]],
+    });
+    expect(correct("add", "1", "사유", Number.MAX_SAFE_INTEGER)).toEqual({
+      errors: [["amount", "입력할 수 있는 금액 범위를 넘었어요."]],
+    });
+  });
+
+  it("사유가 없거나 공백뿐이면 사유 칸 오류다", () => {
+    expect(correct("add", "5000", "   ")).toEqual({
+      errors: [["reason", "정정 사유를 입력해주세요."]],
+    });
+  });
+
+  it("정정 후 미리보기는 방향과 금액이 유효할 때만 더하고 아니면 지금 금액이다", () => {
+    expect(correctedAmount(45000, { direction: "add", amount: "5000" })).toBe(50000);
+    expect(correctedAmount(50000, { direction: "subtract", amount: "10000" })).toBe(40000);
+    expect(correctedAmount(50000, { direction: "", amount: "10000" })).toBe(50000);
+    expect(correctedAmount(50000, { direction: "add", amount: "abc" })).toBe(50000);
+  });
+
+  it("처음 기록한 금액은 가장 오래된 정정의 정정 전 금액이고 정정이 없으면 지금 금액이다", () => {
+    const history = [
+      { id: 2, correctedAt: 2, delta: -10000, reason: "할인 누락", amountAfter: 40000 },
+      { id: 1, correctedAt: 1, delta: 5000, reason: "5천 원 덜 입력", amountAfter: 50000 },
+    ];
+    expect(firstPaymentAmount(40000, history)).toBe(45000);
+    expect(firstPaymentAmount(45000, [])).toBe(45000);
   });
 });

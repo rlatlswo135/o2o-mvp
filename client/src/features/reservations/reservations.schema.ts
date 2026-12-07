@@ -1,4 +1,5 @@
 import type {
+  PaymentMethod,
   ReservationCustomer,
   ReservationInput,
   ReservationStaff,
@@ -6,14 +7,22 @@ import type {
   StaffMember,
 } from "@o2o/shared/contracts";
 
-import { maxYear, minYear } from "@o2o/shared/contracts";
+import { maxYear, minYear, paymentMethodSchema } from "@o2o/shared/contracts";
 import { kst } from "@o2o/shared/date";
 import { z } from "zod";
+
+import { parseAmount } from "@/shared/ui/amount-field/amount-field.util.ts";
 
 import type { RejectionReason } from "./reservations.api.ts";
 import type { Schedule } from "./reservations.util.ts";
 
-import { isValidDuration, scheduleOf, totalMinutesOf } from "./reservations.util.ts";
+import {
+  correctionDeltaOf,
+  formatWon,
+  isValidDuration,
+  scheduleOf,
+  totalMinutesOf,
+} from "./reservations.util.ts";
 
 // loading: 처음 불러오는 중, failed: 받아 둔 목록 없이 실패, empty: 0건, ready: 고를 수 있음
 // 다시 불러오다 실패해도 받아 둔 목록이 있으면 ready·empty다
@@ -361,6 +370,105 @@ export const cancelInputSchema = z.object({
 });
 
 export type CancelInput = z.output<typeof cancelInputSchema>;
+
+// 금액 원문 오류 문구. 시술 가격 입력과 같은 체계이고 예시 숫자만 칸마다 다르다
+function amountFormatMessage(raw: string, example: string) {
+  const amount = parseAmount(raw);
+  if (amount.status === "invalid" && amount.reason === "range") {
+    return "입력할 수 있는 금액 범위를 넘었어요.";
+  }
+  // parseAmount는 소수도 형식 오류로 돌려주므로 소수 모양일 때만 문구를 바꾼다
+  return /^[+\-−]?[\d,]+\.\d+$/.test(raw.trim())
+    ? "소수 없이 원 단위로 입력해주세요."
+    : `숫자로만 입력해주세요. 예: ${example}`;
+}
+
+export const paymentMessages = {
+  amountEmpty: "받은 금액을 입력해주세요. 받지 않았다면 0을 입력해요.",
+  amountNegative: "0원 이상으로 입력해주세요.",
+  method: "결제 수단을 골라주세요.",
+} as const;
+
+export type PaymentFormValues = { amount: string; method: string };
+
+export const paymentInputSchema = z
+  .object({ amount: z.string(), method: z.string() })
+  .transform((values, ctx): { amount: number; method: PaymentMethod } => {
+    const fail = (field: keyof PaymentFormValues, message: string) => {
+      ctx.addIssue({ code: "custom", message, path: [field] });
+      return z.NEVER;
+    };
+
+    const amount = parseAmount(values.amount);
+    let value: number | null = null;
+    if (amount.status === "empty") fail("amount", paymentMessages.amountEmpty);
+    else if (amount.status === "invalid")
+      fail("amount", amountFormatMessage(values.amount, "45000"));
+    else if (amount.value < 0) fail("amount", paymentMessages.amountNegative);
+    else value = amount.value;
+
+    const method = paymentMethodSchema.safeParse(values.method);
+    if (!method.success) fail("method", paymentMessages.method);
+
+    if (value === null || !method.success) return z.NEVER;
+    return { amount: value, method: method.data };
+  });
+
+export type PaymentFormInput = z.output<typeof paymentInputSchema>;
+
+export const correctionMessages = {
+  direction: "더하기와 빼기 중 하나를 골라주세요.",
+  amount: "증감액을 1원 이상으로 입력해주세요.",
+  both: "더하기와 빼기 중 하나를 고르고, 증감액을 1원 이상으로 입력해주세요.",
+  belowZero: (current: number) =>
+    `정정 후 금액이 0원보다 작아져요. 지금 금액은 ${formatWon(current)}이에요.`,
+  range: "입력할 수 있는 금액 범위를 넘었어요.",
+  reason: "정정 사유를 입력해주세요.",
+  reasonTooLong: "정정 사유는 200자 이하로 입력해주세요.",
+} as const;
+
+export type CorrectionFormValues = { direction: string; amount: string; reason: string };
+
+// current는 창에 보이는 지금 결제 금액. 방향·금액 오류는 모두 증감액 칸(amount)에 보인다
+export function correctionInputSchema(current: number) {
+  return z
+    .object({ direction: z.string(), amount: z.string(), reason: z.string() })
+    .transform((values, ctx): { delta: number; reason: string } => {
+      let failed = false;
+      const fail = (field: keyof CorrectionFormValues, message: string) => {
+        failed = true;
+        ctx.addIssue({ code: "custom", message, path: [field] });
+      };
+
+      const hasDirection = values.direction === "add" || values.direction === "subtract";
+      const text = values.amount.trim();
+      const amount = parseAmount(text);
+      const noAmount =
+        amount.status === "empty" || (amount.status === "valid" && amount.value === 0);
+      const delta = correctionDeltaOf(values.direction, values.amount);
+
+      if (!hasDirection && noAmount) fail("amount", correctionMessages.both);
+      else if (noAmount) fail("amount", correctionMessages.amount);
+      else if (amount.status === "invalid") fail("amount", amountFormatMessage(text, "5000"));
+      // 부호는 더하기·빼기로만 정한다
+      else if (/^[+\-−]/.test(text)) fail("amount", "숫자로만 입력해주세요. 예: 5000");
+      else if (!hasDirection) fail("amount", correctionMessages.direction);
+      else if (delta !== null && current + delta < 0) {
+        fail("amount", correctionMessages.belowZero(current));
+      } else if (delta !== null && !Number.isSafeInteger(current + delta)) {
+        fail("amount", correctionMessages.range);
+      }
+
+      const reason = values.reason.trim();
+      if (reason === "") fail("reason", correctionMessages.reason);
+      else if (reason.length > 200) fail("reason", correctionMessages.reasonTooLong);
+
+      if (failed || delta === null) return z.NEVER;
+      return { delta, reason };
+    });
+}
+
+export type CorrectionFormInput = z.output<ReturnType<typeof correctionInputSchema>>;
 
 // 서버가 확정한 거부를 칸 오류로 바꾼다. 칸을 알 수 없으면 null(시트 알림으로 알린다)
 export function rejectionErrors(reason: RejectionReason): ReservationFieldErrors | null {
