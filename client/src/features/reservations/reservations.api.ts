@@ -1,4 +1,9 @@
-import type { Reservation, ReservationInput, ReservationRejection } from "@o2o/shared/contracts";
+import type {
+  PaymentCorrection,
+  Reservation,
+  ReservationInput,
+  ReservationRejection,
+} from "@o2o/shared/contracts";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 
 import { kst } from "@o2o/shared/date";
@@ -213,7 +218,8 @@ export type RecordPaymentResult =
   | { kind: "closed"; reservation: Reservation; refreshed: boolean }
   | { kind: "not_found"; refreshed: boolean }
   | { kind: "rejected" }
-  | { kind: "unknown" };
+  // refreshed: 목록을 다시 불러왔는지
+  | { kind: "unknown"; refreshed: boolean };
 
 // 결제 기록 후 목록 반영. 이미 완료·취소된 예약은 확인한 실제 상태를 목록에 반영한다.
 // 결과를 모르면 목록을 다시 불러온다. 다시 보내도 서버가 이미 완료면 거절해 결제는 한 번만 남는다
@@ -239,8 +245,7 @@ export async function recordPayment(
     };
   }
   if (isRejection(error)) return { kind: "rejected" };
-  await refreshLists(queryClient, null);
-  return { kind: "unknown" };
+  return { kind: "unknown", refreshed: await refreshLists(queryClient, null) };
 }
 
 export type CorrectPaymentResult =
@@ -251,23 +256,26 @@ export type CorrectPaymentResult =
   | { kind: "not_completed"; refreshed: boolean }
   | { kind: "not_found"; refreshed: boolean }
   | { kind: "rejected" }
-  // 다시 불러온 이력의 마지막 정정 후 금액. 정정한 적이 없거나 불러오지 못했으면 null
-  | { kind: "unknown"; amount: number | null };
+  // refreshed: 목록을 다시 불러왔는지. history: 다시 불러온 이력(불러오지 못했으면 null)
+  | { kind: "unknown"; refreshed: boolean; history: PaymentCorrection[] | null };
 
-// 이력을 다시 불러와 마지막 정정 후 금액을 돌려준다. 금액은 정정으로만 바뀌므로 이력이 지금 금액을 알려준다
-async function refreshCorrections(queryClient: QueryClient, id: number): Promise<number | null> {
+// 이력을 다시 불러온다. 불러오지 못했으면 null
+async function refreshCorrections(
+  queryClient: QueryClient,
+  id: number,
+): Promise<PaymentCorrection[] | null> {
   const { queryKey } = reservationQueries.corrections(id);
   await queryClient.refetchQueries({ queryKey });
   if (queryClient.getQueryState(queryKey)?.status !== "success") return null;
-  return queryClient.getQueryData(queryKey)?.[0]?.amountAfter ?? null;
+  return queryClient.getQueryData(queryKey) ?? null;
 }
 
-// 정정 후 목록·이력 반영. 정정은 더하는 값이라 다시 보내지 않고, 결과를 모르면 목록·이력만 다시 불러온다.
-// 다시 저장해도 기준 금액(expectedAmount) 비교가 두 번 반영을 막는다
+// 정정 후 목록·이력 반영. 정정은 더하는 값이라 자동으로 다시 보내지 않고, 결과를 모르면 목록·이력만 다시
+// 불러온다. 같은 저장 시도(attemptId)를 다시 보내면 서버가 한 번만 반영한다
 export async function correctPayment(
   queryClient: QueryClient,
   id: number,
-  input: CorrectionFormInput & { expectedAmount: number },
+  input: CorrectionFormInput & { expectedAmount: number; attemptId: string },
 ): Promise<CorrectPaymentResult> {
   const { error, data: reservation } = await safe(
     api.reservations.correctPayment({ id, ...input }),
@@ -297,9 +305,9 @@ export async function correctPayment(
     return { kind: "amount_changed", reservation: confirmed };
   }
   if (isRejection(error)) return { kind: "rejected" };
-  const [, amount] = await Promise.all([
+  const [refreshed, history] = await Promise.all([
     refreshLists(queryClient, null),
     refreshCorrections(queryClient, id),
   ]);
-  return { kind: "unknown", amount };
+  return { kind: "unknown", refreshed, history };
 }

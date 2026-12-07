@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import { eq, not } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 
@@ -177,8 +178,11 @@ describe('결제 정정', () => {
       .post(`/reservations/${created.reservation.id}/payment`)
       .send({ amount, method: 'cash' })
       .expect(200);
+    // 저장 시도 id는 따로 주지 않으면 요청마다 새로 만든다(화면의 새 저장)
     const correct = (body: object) =>
-      request(created.server).post(`/reservations/${completed.id}/payment/corrections`).send(body);
+      request(created.server)
+        .post(`/reservations/${completed.id}/payment/corrections`)
+        .send({ attemptId: randomUUID(), ...body });
     const corrections = async () =>
       (
         await request(created.server)
@@ -254,6 +258,34 @@ describe('결제 정정', () => {
     expect(await corrections()).toHaveLength(1);
   });
 
+  it('결과를 모른 채 같은 저장 시도를 다시 보내면 반영 없이 지금 예약을 돌려준다', async () => {
+    const { correct, corrections } = await completeReservation(50000);
+    const attempt = { attemptId: randomUUID(), delta: 5000, reason: '추가 시술' };
+    const { body: first } = await correct({ ...attempt, expectedAmount: 50000 }).expect(200);
+    expect(first.payment.amount).toBe(55000);
+
+    // 다시 불러온 금액을 기준으로 다시 보내도 같은 시도라 두 번 반영되지 않는다
+    const { body: again } = await correct({ ...attempt, expectedAmount: 55000 }).expect(200);
+    expect(again).toEqual(first);
+    expect(await corrections()).toHaveLength(1);
+  });
+
+  it('그사이 다른 정정으로 금액이 되돌아와도 같은 시도는 다시 반영되지 않는다', async () => {
+    const { correct, corrections } = await completeReservation(50000);
+    const attempt = { attemptId: randomUUID(), expectedAmount: 50000, delta: 5000, reason: '추가' };
+    await correct(attempt).expect(200);
+    const { body: back } = await correct({
+      expectedAmount: 55000,
+      delta: -5000,
+      reason: '추가 취소',
+    }).expect(200);
+    expect(back.payment.amount).toBe(50000);
+
+    const { body: resent } = await correct(attempt).expect(200);
+    expect(resent).toEqual(back);
+    expect(await corrections()).toHaveLength(2);
+  });
+
   it('같은 기준 금액의 정정 두 요청이 겹쳐도 한 번만 반영된다', async () => {
     const { correct, corrections } = await completeReservation(50000);
     const body = { expectedAmount: 50000, delta: 5000, reason: '추가 시술' };
@@ -267,7 +299,7 @@ describe('결제 정정', () => {
     const correct = (id: number) =>
       request(server)
         .post(`/reservations/${id}/payment/corrections`)
-        .send({ expectedAmount: 0, delta: 1000, reason: '정정' });
+        .send({ attemptId: randomUUID(), expectedAmount: 0, delta: 1000, reason: '정정' });
 
     const open = await correct(reservation.id).expect(409);
     expect(open.body.data).toEqual({ reservation });

@@ -9,6 +9,7 @@ import {
   text,
   timestamp,
   unique,
+  uuid,
 } from 'drizzle-orm/pg-core';
 
 // 고객·시술은 예약 당시 값(스냅샷)으로 저장한다. 마스터를 바꾸거나 지워도 과거 예약은 그대로다.
@@ -87,7 +88,8 @@ export const reservationTreatments = pgTable(
 );
 
 // 결제 금액 정정 이력. 지운 적 없이 쌓기만 한다. 예약의 payment_amount는 마지막 정정 후 금액과 같다.
-// 정정 후 금액은 그때의 금액 + 증감액이다. 최근 것부터 볼 때 id 역순이다
+// 정정 후 금액은 그때의 금액 + 증감액이다. 최근 것부터 볼 때 id 역순이다.
+// attempt_id는 화면의 저장 시도 하나다. 결과를 모른 채 같은 시도를 다시 보내도 한 번만 남는다
 export const paymentCorrections = pgTable(
   'payment_corrections',
   {
@@ -99,8 +101,10 @@ export const paymentCorrections = pgTable(
     delta: bigint({ mode: 'number' }).notNull(),
     reason: text().notNull(),
     amountAfter: bigint({ mode: 'number' }).notNull(),
+    attemptId: uuid().notNull(),
   },
   (table) => [
+    unique('payment_corrections_attempt_unique').on(table.reservationId, table.attemptId),
     check(
       'payment_corrections_delta_range',
       sql`${table.delta} <> 0 and ${table.delta} between -9007199254740991 and 9007199254740991`,

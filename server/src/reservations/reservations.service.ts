@@ -161,9 +161,11 @@ export class ReservationsService {
   }
 
   // 결제 기록과 같은 순서로 다룬다. 같은 기준 금액으로 정정이 겹치면 뒤 요청은 앞 정정이 바꾼 금액을 읽고
-  // 409로 끝나 한 번만 반영된다. 정정 후 금액(기준 금액 + 증감액)의 범위는 계약이 확인했다
+  // 409로 끝나 한 번만 반영된다. 같은 저장 시도를 다시 보내면 금액 비교 전에 이미 반영된 것을 알아보고
+  // 지금 예약을 돌려준다. 정정 후 금액(기준 금액 + 증감액)의 범위는 계약이 확인했다
   correctPayment({
     id,
+    attemptId,
     expectedAmount,
     delta,
     reason,
@@ -173,13 +175,16 @@ export class ReservationsService {
       if (!current) return { kind: 'not_found' };
 
       if (current.payment === null) return { kind: 'not_completed', reservation: current };
+      if (await this.reservations.hasCorrectionAttempt(current.id, attemptId, tx)) {
+        return { kind: 'corrected', reservation: current };
+      }
       if (current.payment.amount !== expectedAmount) {
         return { kind: 'amount_changed', reservation: current };
       }
 
       const reservation = await this.reservations.correctPayment(
         current.id,
-        { delta, reason, amountAfter: expectedAmount + delta },
+        { delta, reason, amountAfter: expectedAmount + delta, attemptId },
         tx,
       );
       return { kind: 'corrected', reservation };

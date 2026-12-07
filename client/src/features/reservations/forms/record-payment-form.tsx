@@ -33,13 +33,15 @@ const methodOptions = Object.entries(paymentMethodLabels).map(([value, label]) =
   label,
 }));
 
-// 기록됐을 수도 있어 '그대로'라고 단정하지 않는다. 다시 보내도 서버가 이미 완료면 거절한다
-const recordUnknown: NoticeContent = {
+// 기록됐을 수도 있어 '그대로'라고 단정하지 않는다. 다시 보내도 서버가 이미 완료면 거절한다.
+// 목록을 다시 불러오지 못했으면 불러왔다고 말하지 않는다
+const recordUnknown = (refreshed: boolean): NoticeContent => ({
   tone: "warning",
   title: "결제가 기록됐는지 확인하지 못했어요.",
-  description:
-    "서버에 기록됐을 수도 있어요. 목록을 다시 불러왔어요. 다시 시도해도 결제는 한 번만 기록돼요.",
-};
+  description: refreshed
+    ? "서버에 기록됐을 수도 있어요. 목록을 다시 불러왔어요. 다시 시도해도 결제는 한 번만 기록돼요."
+    : "서버에 기록됐을 수도 있어요. 목록을 다시 불러오지 못했으니 목록에서 확인한 뒤 다시 시도해주세요. 다시 시도해도 결제는 한 번만 기록돼요.",
+});
 
 export function RecordPaymentForm({ reservation, onFinish, onClose }: RecordPaymentFormProps) {
   const queryClient = useQueryClient();
@@ -122,7 +124,7 @@ export function RecordPaymentForm({ reservation, onFinish, onClose }: RecordPaym
             amountRef.current?.focus();
             break;
           case "unknown":
-            setNotice(recordUnknown);
+            setNotice(recordUnknown(result.refreshed));
             break;
         }
       },

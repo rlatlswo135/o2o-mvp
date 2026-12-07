@@ -125,7 +125,7 @@ export class ReservationsRepository {
    */
   async correctPayment(
     id: number,
-    correction: Pick<PaymentCorrection, 'delta' | 'reason' | 'amountAfter'>,
+    correction: Pick<PaymentCorrection, 'delta' | 'reason' | 'amountAfter'> & { attemptId: string },
     tx: Transaction,
   ): Promise<Reservation> {
     const [row] = await tx
@@ -139,6 +139,24 @@ export class ReservationsRepository {
       .insert(paymentCorrections)
       .values({ reservationId: id, correctedAt: new Date(), ...correction });
     return toReservation(row, await this.findTreatmentRows(id, tx));
+  }
+
+  /** 이 저장 시도로 이미 남긴 정정이 있는지. 예약 행을 잠근 뒤 부른다. */
+  async hasCorrectionAttempt(
+    reservationId: number,
+    attemptId: string,
+    tx: Transaction,
+  ): Promise<boolean> {
+    const [found] = await tx
+      .select({ id: paymentCorrections.id })
+      .from(paymentCorrections)
+      .where(
+        and(
+          eq(paymentCorrections.reservationId, reservationId),
+          eq(paymentCorrections.attemptId, attemptId),
+        ),
+      );
+    return found !== undefined;
   }
 
   /** 정정 이력을 최근 것부터 돌려준다. 예약이 없으면 undefined. */

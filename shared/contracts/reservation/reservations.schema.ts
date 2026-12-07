@@ -120,9 +120,12 @@ export const paymentCorrectionSchema = z.object({
 });
 
 // 정정은 더하는 값이라 같은 요청이 두 번 들어가면 두 번 반영된다. 그래서 창에 보이던 지금 금액(expectedAmount)을
-// 함께 보내고, 서버의 지금 금액과 같을 때만 반영한다. 같아야 반영되므로 정정 후 금액은 입력만으로 확인한다
+// 함께 보내고, 서버의 지금 금액과 같을 때만 반영한다. 같아야 반영되므로 정정 후 금액은 입력만으로 확인한다.
+// attemptId는 저장 시도 하나다. 결과를 모른 채 같은 시도를 다시 보내면, 이미 반영됐으면 금액 비교 없이
+// 그 결과를 돌려준다(그사이 금액이 다른 정정으로 되돌아왔어도 다시 반영하지 않는다)
 export const paymentCorrectionInputSchema = pathIdSchema
   .extend({
+    attemptId: z.uuid(),
     expectedAmount: z.number().int().nonnegative(),
     delta: z
       .number()

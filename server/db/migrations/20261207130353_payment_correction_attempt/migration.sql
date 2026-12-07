@@ -1,0 +1,2 @@
+ALTER TABLE "payment_corrections" ADD COLUMN "attemptId" uuid NOT NULL;--> statement-breakpoint
+ALTER TABLE "payment_corrections" ADD CONSTRAINT "payment_corrections_attempt_unique" UNIQUE("reservationId","attemptId");
