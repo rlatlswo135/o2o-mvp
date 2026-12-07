@@ -51,7 +51,8 @@ export function ReservationList({
   const cancelledCount = query.data?.filter((row) => row.cancelledAt !== null).length ?? 0;
   // 1인샵에서는 늘 같은 이름이라 담당자가(쓰지 않는 담당자 포함) 두 명 이상일 때만 보인다. 목록을 받기 전·실패면 숨긴다
   const staffQuery = useQuery(staffQueries.list());
-  const showStaff = (staffQuery.data?.length ?? 0) >= 2;
+  // 재조회가 실패하면 이전 목록이 남아 있어도 숨긴다
+  const showStaff = !staffQuery.isError && (staffQuery.data?.length ?? 0) >= 2;
 
   const columns = [
     ...leadColumns,

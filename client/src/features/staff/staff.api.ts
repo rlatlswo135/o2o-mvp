@@ -44,14 +44,10 @@ export async function registerStaff(
       : { kind: "failed" };
   }
 
-  // 늦게 온 이전 조회가 덮지 않게 취소 후 반영하고 재조회
-  const { queryKey } = staffQueries.list();
-  await queryClient.cancelQueries({ queryKey });
-  queryClient.setQueryData(queryKey, (current) => [
+  await refreshStaffList(queryClient, (current) => [
     ...(current ?? []).filter((existing) => existing.id !== member.id),
     member,
   ]);
-  await queryClient.invalidateQueries({ queryKey });
   return { kind: "created", member };
 }
 
@@ -72,9 +68,7 @@ export async function renameStaff(
     return { kind: "failed" };
   }
 
-  await queryClient.cancelQueries({ queryKey });
-  queryClient.setQueryData(queryKey, (current) => replaceMember(current, member));
-  await queryClient.invalidateQueries({ queryKey });
+  await refreshStaffList(queryClient, (current) => replaceMember(current, member));
   return { kind: "updated", member };
 }
 
@@ -93,12 +87,20 @@ export async function setStaffActive(
     return { kind: "failed" };
   }
 
-  // 늦게 온 이전 조회가 덮지 않게 취소 후 반영하고 재조회
-  await queryClient.cancelQueries({ queryKey });
-  queryClient.setQueryData(queryKey, (current) => replaceMember(current, member));
-  await queryClient.invalidateQueries({ queryKey });
+  await refreshStaffList(queryClient, (current) => replaceMember(current, member));
   return { kind: "updated", member };
 }
 
 const replaceMember = (current: StaffMember[] | undefined, member: StaffMember) =>
   current?.map((existing) => (existing.id === member.id ? member : existing));
+
+// 저장 성공 뒤 목록 반영 순서: 늦게 온 이전 조회가 덮지 않게 취소 → 반영 → 재조회
+async function refreshStaffList(
+  queryClient: QueryClient,
+  update: (current: StaffMember[] | undefined) => StaffMember[] | undefined,
+) {
+  const { queryKey } = staffQueries.list();
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData(queryKey, update);
+  await queryClient.invalidateQueries({ queryKey });
+}

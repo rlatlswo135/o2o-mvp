@@ -191,14 +191,16 @@ export const staffMessages = {
 
 const activeStaffOf = ({ staff }: ReservationChoices) => staff.items.filter((item) => item.active);
 
-// 쓰는 담당자가 한 명뿐이고 저장된 담당자가 없거나 그 사람이면 칸 없이 그 사람으로 저장한다.
+// 쓰는 담당자가 한 명뿐이고 저장된 담당자·고른 담당자가 없거나 그 사람이면 칸 없이 그 사람으로 저장한다.
+// 폼을 연 사이 고른 담당자가 쓰지 않음이 되면 칸을 남겨 다시 고르게 한다. 그 한 명으로 몰래 바꾸면 남의 매출로 잡힌다.
 // 저장된 담당자면 이름이 바뀌었어도 예약 당시 값이다
-function onlyStaff(choices: ReservationChoices): ReservationStaff | null {
+function onlyStaff(choices: ReservationChoices, selected: string): ReservationStaff | null {
   if (!isListed(choices.staff.kind)) return null;
   const [only, ...others] = activeStaffOf(choices);
   if (!only || others.length > 0) return null;
   const { keptStaff } = choices;
   if (keptStaff && keptStaff.id !== only.id) return null;
+  if (selected !== "" && toId(selected) !== only.id) return null;
   return keptStaff ?? { id: only.id, name: only.name };
 }
 
@@ -207,8 +209,9 @@ export type StaffOption = { id: number; label: string };
 // hidden: 칸 없이 쓰는 담당자 한 명으로 저장. shown: 고르는 칸(등록은 자리 표시를 앞에 둔다)
 export type StaffField = { kind: "hidden" } | { kind: "shown"; options: StaffOption[] };
 
-export function staffField(choices: ReservationChoices): StaffField {
-  if (onlyStaff(choices)) return { kind: "hidden" };
+// selected: 폼에서 지금 골라 둔 담당자 id(안 골랐으면 "")
+export function staffField(choices: ReservationChoices, selected: string): StaffField {
+  if (onlyStaff(choices, selected)) return { kind: "hidden" };
   const { staff, keptStaff } = choices;
   // 목록을 몰라도 저장된 담당자는 그대로 둘 수 있다
   if (!isListed(staff.kind)) {
@@ -237,7 +240,7 @@ function staffIdOf(
   value: string,
   choices: ReservationChoices,
 ): { kind: "ok"; id: number } | { kind: "error"; message: string } {
-  const only = onlyStaff(choices);
+  const only = onlyStaff(choices, value);
   if (only) return { kind: "ok", id: only.id };
 
   const id = toId(value);

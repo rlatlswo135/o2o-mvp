@@ -9,7 +9,7 @@ import type { FormEvent } from "react";
 import { maxYear, minYear } from "@o2o/shared/contracts";
 import { kst } from "@o2o/shared/date";
 import * as stylex from "@stylexjs/stylex";
-import { useForm } from "@tanstack/react-form";
+import { useForm, useStore } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
@@ -125,6 +125,8 @@ export function ReservationForm({
     },
   });
 
+  const selectedStaffId = useStore(form.store, (state) => state.values.staffId);
+
   // 시술 칸은 첫 체크박스로, 체크박스가 없으면(불러오기 실패) 다시 시도 버튼으로 옮긴다
   const focusField = (name: string | undefined) => {
     if (!name) return;
@@ -163,7 +165,7 @@ export function ReservationForm({
 
   const customerNoteId = `${baseId}-customer-note`;
   const staffNoteId = `${baseId}-staff-note`;
-  const staff = staffField(choices);
+  const staff = staffField(choices, selectedStaffId);
   const staffListed = staffKind === "ready" || staffKind === "empty";
   const treatmentNoteId = `${baseId}-treatment-note`;
   const keptCustomer = kept?.customer ?? null;

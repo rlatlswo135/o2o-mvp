@@ -127,9 +127,10 @@ const styles = stylex.create({
     alignItems: "center",
     gap: "4px 8px",
   },
-  // 표 칸의 nowrap을 풀고, 공백 없는 긴 이름도 줄바꿈한다
+  // 표 칸의 nowrap을 풀고, 공백 없는 긴 이름도 줄바꿈한다.
+  // 최소 폭은 이름 길이(칸보다 길면 칸 폭)라 짧은 이름 옆에 빈 자리가 생기지 않고 딱지가 8px 옆에 붙는다
   name: {
-    minWidth: "3em",
+    minWidth: "fit-content",
     fontWeight: 500,
     whiteSpace: "normal",
     wordBreak: "keep-all",
