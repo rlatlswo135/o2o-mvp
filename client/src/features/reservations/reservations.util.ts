@@ -1,7 +1,10 @@
-// 예약 모듈에서만 쓰는 시술 시간 계산과 날짜·시각 문구. 한국 시간 계산 자체는 kst가 맡는다.
+// 예약 모듈에서만 쓰는 시술 시간 계산과 날짜·시각·결제 문구. 한국 시간 계산 자체는 kst가 맡는다.
+import type { PaymentMethod } from "@o2o/shared/contracts";
 import type { Kst } from "@o2o/shared/date";
 
 import { kst } from "@o2o/shared/date";
+
+import { formatAmount } from "@/shared/ui/amount-field/amount-field.util.ts";
 
 export const isValidDuration = (minutes: number) => Number.isSafeInteger(minutes) && minutes > 0;
 
@@ -69,3 +72,15 @@ export function formatTotal(minutes: number) {
   const rest = minutes % 60;
   return `${total} (${hours}시간${rest === 0 ? "" : ` ${rest}분`})`;
 }
+
+export const paymentMethodLabels: Record<PaymentMethod, string> = {
+  cash: "현금",
+  card: "카드",
+  transfer: "계좌이체",
+};
+
+/** 45,000원 */
+export const formatWon = (amount: number) => `${formatAmount(amount)}원`;
+
+/** +5,000원, -10,000원 */
+export const formatSignedWon = (delta: number) => `${delta > 0 ? "+" : ""}${formatWon(delta)}`;

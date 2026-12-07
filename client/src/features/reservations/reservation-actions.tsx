@@ -13,7 +13,8 @@ export type ReservationActionsProps = {
   onCancel: (reservation: Reservation, trigger: HTMLButtonElement) => void;
 };
 
-// 표의 관리 칸과 좁은 화면 덩어리가 함께 쓰는 수정·취소 버튼. 감싸는 배치는 쓰는 쪽이 정한다
+// 표의 관리 칸과 좁은 화면 덩어리가 함께 쓰는 행 버튼. 감싸는 배치는 쓰는 쪽이 정한다.
+// 완료된 예약은 수정·취소할 수 없다
 export function ReservationActions({
   reservation,
   editing,
@@ -22,6 +23,7 @@ export function ReservationActions({
   onCancel,
 }: ReservationActionsProps) {
   const label = `${reservation.customer.name} ${kst(reservation.startAt).time()}`;
+  if (reservation.completedAt !== null) return null;
   return (
     <>
       <Button

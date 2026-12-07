@@ -18,6 +18,8 @@ import {
   formatMoment,
   formatMonthDay,
   formatTreatmentTotal,
+  formatWon,
+  paymentMethodLabels,
 } from "./reservations.util.ts";
 
 export type ReservationListProps = {
@@ -61,7 +63,7 @@ export function ReservationList({
     columnHelper.display({
       id: "actions",
       header: "관리",
-      meta: { align: "end", width: "184px" },
+      meta: { align: "end", width: "248px" },
       cell: ({ row: { original: reservation } }) => {
         if (reservation.cancelledAt !== null) {
           return (
@@ -109,7 +111,7 @@ export function ReservationList({
       <DataTable.PageHeader
         title="예약"
         count={formatReservationCount}
-        description="날짜별로 예약을 확인하고 등록·수정·취소해요."
+        description="날짜별로 예약을 확인하고 등록·수정·취소하고 결제를 기록해요."
         actions={actions}
       />
       {conditions}
@@ -196,7 +198,9 @@ const styles = stylex.create({
     padding: 0,
     listStyle: "none",
   },
+  // 고객 칸이 좁아져도 가운뎃점만 줄 끝에 남지 않게 묶는다
   phoneTail: {
+    whiteSpace: "nowrap",
     color: colors.textMuted,
     fontSize: controls.hintFontSize,
     fontVariantNumeric: "tabular-nums",
@@ -217,10 +221,19 @@ const styles = stylex.create({
   statusColumn: {
     minWidth: "110px",
   },
+  amount: {
+    fontSize: "13px",
+    fontVariantNumeric: "tabular-nums",
+    fontWeight: 500,
+    whiteSpace: "nowrap",
+  },
+  alignEnd: {
+    alignItems: "flex-end",
+  },
   manage: {
     display: "inline-flex",
     gap: "8px",
-    minWidth: "170px",
+    minWidth: "206px",
     justifyContent: "flex-end",
   },
 });
@@ -308,11 +321,15 @@ const trailColumns = columnHelper.columns([
   columnHelper.display({
     id: "status",
     header: "상태",
-    meta: { width: "216px" },
+    meta: { width: "176px" },
     cell: ({ row: { original: reservation } }) =>
       reservation.cancelledAt === null ? (
         <span {...stylex.props(styles.badge, styles.statusColumn)}>
-          <Badge tone="info">예약</Badge>
+          {reservation.completedAt === null ? (
+            <Badge tone="info">예약</Badge>
+          ) : (
+            <Badge tone="success">완료</Badge>
+          )}
         </span>
       ) : (
         <span {...stylex.props(styles.stack, styles.statusColumn)}>
@@ -327,6 +344,21 @@ const trailColumns = columnHelper.columns([
               사유: {reservation.cancelReason}
             </span>
           )}
+        </span>
+      ),
+  }),
+  columnHelper.display({
+    id: "payment",
+    header: "결제",
+    meta: { align: "end", width: "112px" },
+    // 미완료·취소는 빈 칸이다. 0원은 실제로 0원을 받은 완료 예약이라 쓰지 않는다
+    cell: ({ row: { original: reservation } }) =>
+      reservation.payment && (
+        <span {...stylex.props(styles.stack, styles.alignEnd)}>
+          <span {...stylex.props(styles.amount)}>{formatWon(reservation.payment.amount)}</span>
+          <span {...stylex.props(styles.sub)}>
+            {paymentMethodLabels[reservation.payment.method]}
+          </span>
         </span>
       ),
   }),
