@@ -14,6 +14,7 @@ import { reservationMutationKeys, updateReservation } from "../reservations.api.
 import { rejectionErrors } from "../reservations.schema.ts";
 import { formatDay, formatMoment } from "../reservations.util.ts";
 import { ReservationForm } from "./reservation-form.tsx";
+import { alreadyCompleted } from "./reservation-notices.ts";
 
 export type EditReservationFormProps = {
   reservation: Reservation;
@@ -50,7 +51,7 @@ const staleDescription = (refreshed: boolean) =>
 export function EditReservationForm({ reservation, onFinish, onClose }: EditReservationFormProps) {
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState<NoticeContent | null>(null);
-  // 없어졌거나 취소된 예약이면 더 고칠 수 없다
+  // 없어졌거나 취소·완료된 예약이면 더 고칠 수 없다
   const [stale, setStale] = useState(false);
   // isPending은 다음 렌더에야 바뀌어 그 전에 들어온 연속 제출을 막지 못한다
   const inFlight = useRef(false);
@@ -81,13 +82,17 @@ export function EditReservationForm({ reservation, onFinish, onClose }: EditRese
             });
             break;
           }
-          case "cancelled":
+          case "closed":
             setStale(true);
-            setNotice({
-              tone: "warning",
-              title: "이미 취소된 예약이에요.",
-              description: cancelledDescription(result.reservation),
-            });
+            setNotice(
+              result.reservation.cancelledAt === null
+                ? alreadyCompleted(result.reservation, result.refreshed)
+                : {
+                    tone: "warning",
+                    title: "이미 취소된 예약이에요.",
+                    description: cancelledDescription(result.reservation),
+                  },
+            );
             break;
           case "not_found":
             setStale(true);

@@ -17,7 +17,7 @@ import { cancelReservation, reservationMutationKeys } from "../reservations.api.
 import { cancelInputSchema } from "../reservations.schema.ts";
 import { formatMonthDay } from "../reservations.util.ts";
 import { DialogLayout } from "./dialog-layout.tsx";
-import { alreadyCancelledDescription, listNote } from "./reservation-notices.ts";
+import { alreadyCancelledDescription, alreadyCompleted, listNote } from "./reservation-notices.ts";
 import { ReservationSummary } from "./reservation-summary.tsx";
 
 export type CancelReservationFormProps = {
@@ -68,13 +68,17 @@ export function CancelReservationForm({
               description: `${reservation.customer.name} · ${formatMonthDay(kst(reservation.startAt).date())} ${kst(reservation.startAt).time()}. '취소 포함'을 켜면 취소 기록을 볼 수 있어요.`,
             });
             break;
-          case "already_cancelled":
+          case "closed":
             setStale(true);
-            setNotice({
-              tone: "warning",
-              title: "이미 취소된 예약이에요.",
-              description: alreadyCancelledDescription(result.reservation),
-            });
+            setNotice(
+              result.reservation.cancelledAt === null
+                ? alreadyCompleted(result.reservation, result.refreshed)
+                : {
+                    tone: "warning",
+                    title: "이미 취소된 예약이에요.",
+                    description: alreadyCancelledDescription(result.reservation),
+                  },
+            );
             break;
           case "not_found":
             setStale(true);

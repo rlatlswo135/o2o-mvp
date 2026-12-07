@@ -23,6 +23,13 @@ export const alreadyCancelledDescription = ({
   return `${when}먼저 취소됐어요. ${record}은 그대로 남아 있어요.`;
 };
 
+// 수정·취소 창이 '먼저 완료됨'으로 거절됐을 때
+export const alreadyCompleted = (reservation: Reservation, refreshed: boolean) => ({
+  tone: "warning" as const,
+  title: "이미 완료된 예약이에요.",
+  description: `${completedPayment(reservation)} 결제가 기록됐어요. 완료된 예약은 수정·취소할 수 없어요. ${listNote(refreshed)}`,
+});
+
 /** 12월 7일 19:02에 45,000원 · 현금으로. 서버가 확인한 완료 시각·지금 결제 금액·수단 */
 export const completedPayment = ({ completedAt, payment, startAt }: Reservation) => {
   const when = completedAt === null ? "" : `${formatMoment(completedAt, kst(startAt).year)}에 `;

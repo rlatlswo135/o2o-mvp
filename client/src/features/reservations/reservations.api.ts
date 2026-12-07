@@ -142,12 +142,12 @@ export async function registerReservation(
 export type UpdateReservationResult =
   | { kind: "updated"; reservation: Reservation }
   | { kind: "not_found"; refreshed: boolean }
-  // 이미 취소됨. 서버가 확인한 예약(처음 취소한 시각·사유)을 함께 준다
-  | { kind: "cancelled"; reservation: Reservation; refreshed: boolean }
+  // 먼저 취소·완료됨. 서버가 확인한 예약(처음 취소한 시각·사유 또는 결제)을 함께 준다
+  | { kind: "closed"; reservation: Reservation; refreshed: boolean }
   | { kind: "rejected"; reason: RejectionReason }
   | { kind: "unknown" };
 
-// 수정 후 목록 반영. 이미 없거나 취소된 예약은 덮어쓰지 않고 확인한 실제 상태를 목록에 반영한다
+// 수정 후 목록 반영. 이미 없거나 취소·완료된 예약은 덮어쓰지 않고 확인한 실제 상태를 목록에 반영한다
 export async function updateReservation(
   queryClient: QueryClient,
   id: number,
@@ -162,11 +162,11 @@ export async function updateReservation(
     return { kind: "not_found", refreshed: await refreshLists(queryClient, { remove: id }) };
   }
   if (isDefinedError(error) && error.code === "CONFLICT") {
-    const cancelled = error.data.reservation;
+    const closed = error.data.reservation;
     return {
-      kind: "cancelled",
-      reservation: cancelled,
-      refreshed: await refreshLists(queryClient, { upsert: cancelled }),
+      kind: "closed",
+      reservation: closed,
+      refreshed: await refreshLists(queryClient, { upsert: closed }),
     };
   }
   return rejectionOf(queryClient, error);
@@ -174,12 +174,13 @@ export async function updateReservation(
 
 export type CancelReservationResult =
   | { kind: "cancelled"; reservation: Reservation }
-  | { kind: "already_cancelled"; reservation: Reservation; refreshed: boolean }
+  // 먼저 취소·완료됨
+  | { kind: "closed"; reservation: Reservation; refreshed: boolean }
   | { kind: "not_found"; refreshed: boolean }
   | { kind: "rejected" }
   | { kind: "unknown" };
 
-// 취소 후 목록 반영. 이미 취소된 예약의 처음 취소 기록은 그대로 둔다
+// 취소 후 목록 반영. 이미 취소된 예약의 처음 취소 기록과 완료된 예약의 결제는 그대로 둔다
 export async function cancelReservation(
   queryClient: QueryClient,
   id: number,
@@ -194,11 +195,11 @@ export async function cancelReservation(
     return { kind: "not_found", refreshed: await refreshLists(queryClient, { remove: id }) };
   }
   if (isDefinedError(error) && error.code === "CONFLICT") {
-    const cancelled = error.data.reservation;
+    const closed = error.data.reservation;
     return {
-      kind: "already_cancelled",
-      reservation: cancelled,
-      refreshed: await refreshLists(queryClient, { upsert: cancelled }),
+      kind: "closed",
+      reservation: closed,
+      refreshed: await refreshLists(queryClient, { upsert: closed }),
     };
   }
   if (isRejection(error)) return { kind: "rejected" };
