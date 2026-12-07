@@ -1,4 +1,6 @@
 import type {
+  PaymentCorrection,
+  PaymentCorrectionInput,
   PaymentInput,
   Reservation,
   ReservationCancelInput,
@@ -158,6 +160,39 @@ export class ReservationsService {
     });
   }
 
+  // 결제 기록과 같은 순서로 다룬다. 같은 기준 금액으로 정정이 겹치면 뒤 요청은 앞 정정이 바꾼 금액을 읽고
+  // 409로 끝나 한 번만 반영된다. 정정 후 금액(기준 금액 + 증감액)의 범위는 계약이 확인했다
+  correctPayment({
+    id,
+    expectedAmount,
+    delta,
+    reason,
+  }: PaymentCorrectionInput): Promise<CorrectPaymentResult> {
+    return this.transaction.run(async (tx) => {
+      const current = await this.reservations.findForUpdate(id, tx);
+      if (!current) return { kind: 'not_found' };
+
+      if (current.payment === null) return { kind: 'not_completed', reservation: current };
+      if (current.payment.amount !== expectedAmount) {
+        return { kind: 'amount_changed', reservation: current };
+      }
+
+      const reservation = await this.reservations.correctPayment(
+        current.id,
+        { delta, reason, amountAfter: expectedAmount + delta },
+        tx,
+      );
+      return { kind: 'corrected', reservation };
+    });
+  }
+
+  async getPaymentCorrections(
+    id: number,
+  ): Promise<ServiceResult<'ok', { corrections: PaymentCorrection[] }> | NotFound> {
+    const corrections = await this.reservations.findCorrections(id);
+    return corrections ? { kind: 'ok', corrections } : { kind: 'not_found' };
+  }
+
   private async resolveCustomer(
     customerId: number,
     tx: Transaction,
@@ -242,6 +277,14 @@ export type CancelReservationResult =
   | ServiceResult<'cancelled', { reservation: Reservation }>
   | NotFound
   | Closed;
+
+export type CorrectPaymentResult =
+  | ServiceResult<'corrected', { reservation: Reservation }>
+  | NotFound
+  // 완료되지 않은(미완료·취소) 예약
+  | ServiceResult<'not_completed', { reservation: Reservation }>
+  // 지금 금액이 창에 보이던 기준 금액과 다름
+  | ServiceResult<'amount_changed', { reservation: Reservation }>;
 
 export type RecordPaymentResult =
   | ServiceResult<'recorded', { reservation: Reservation }>

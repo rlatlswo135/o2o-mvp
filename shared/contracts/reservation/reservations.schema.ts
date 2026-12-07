@@ -110,6 +110,35 @@ export const paymentInputSchema = pathIdSchema.extend({
   method: paymentMethodSchema,
 });
 
+// 결제 금액 정정 한 건. delta는 부호 있는 증감액, amountAfter는 정정 후 금액이다
+export const paymentCorrectionSchema = z.object({
+  id: z.number().int().positive(),
+  correctedAt: z.number().int(),
+  delta: z.number().int(),
+  reason: z.string(),
+  amountAfter: z.number().int().nonnegative(),
+});
+
+// 정정은 더하는 값이라 같은 요청이 두 번 들어가면 두 번 반영된다. 그래서 창에 보이던 지금 금액(expectedAmount)을
+// 함께 보내고, 서버의 지금 금액과 같을 때만 반영한다. 같아야 반영되므로 정정 후 금액은 입력만으로 확인한다
+export const paymentCorrectionInputSchema = pathIdSchema
+  .extend({
+    expectedAmount: z.number().int().nonnegative(),
+    delta: z
+      .number()
+      .int()
+      .refine((delta) => delta !== 0, "증감액을 1원 이상으로 입력해주세요."),
+    reason: z
+      .string()
+      .trim()
+      .min(1, "정정 사유를 입력해주세요.")
+      .max(200, "정정 사유는 200자 이하로 입력해주세요."),
+  })
+  .refine(({ expectedAmount, delta }) => isAmount(expectedAmount + delta), {
+    message: "정정 후 금액이 0원보다 작아지거나 입력할 수 있는 범위를 넘어요.",
+    path: ["delta"],
+  });
+
 // 이미 취소·완료되어 더 바꿀 수 없는 예약(409). 재조회에 기대지 않도록 서버가 확인한 예약을 함께 준다.
 // 취소인지 완료인지는 확인한 예약의 cancelledAt·completedAt으로 구분한다
 export const reservationConflictSchema = z.object({
@@ -128,6 +157,11 @@ export type ReservationUpdateInput = z.output<typeof reservationUpdateInputSchem
 export type ReservationCancelInput = z.output<typeof reservationCancelInputSchema>;
 export type ReservationRejection = z.output<typeof reservationRejectionSchema>;
 export type PaymentInput = z.output<typeof paymentInputSchema>;
+export type PaymentCorrection = z.output<typeof paymentCorrectionSchema>;
+export type PaymentCorrectionInput = z.output<typeof paymentCorrectionInputSchema>;
+
+// 결제 금액: 0원 이상 안전 정수
+const isAmount = (amount: number) => Number.isSafeInteger(amount) && amount >= 0;
 
 function isSupportedYear(year: number) {
   return year >= minYear && year <= maxYear;

@@ -85,3 +85,31 @@ export const reservationTreatments = pgTable(
     ),
   ],
 );
+
+// 결제 금액 정정 이력. 지운 적 없이 쌓기만 한다. 예약의 payment_amount는 마지막 정정 후 금액과 같다.
+// 정정 후 금액은 그때의 금액 + 증감액이다. 최근 것부터 볼 때 id 역순이다
+export const paymentCorrections = pgTable(
+  'payment_corrections',
+  {
+    id: integer().generatedAlwaysAsIdentity().primaryKey(),
+    reservationId: integer()
+      .notNull()
+      .references(() => reservations.id, { onDelete: 'cascade' }),
+    correctedAt: timestamp({ withTimezone: true }).notNull(),
+    delta: bigint({ mode: 'number' }).notNull(),
+    reason: text().notNull(),
+    amountAfter: bigint({ mode: 'number' }).notNull(),
+  },
+  (table) => [
+    check(
+      'payment_corrections_delta_range',
+      sql`${table.delta} <> 0 and ${table.delta} between -9007199254740991 and 9007199254740991`,
+    ),
+    check(
+      'payment_corrections_amount_after_range',
+      sql`${table.amountAfter} between 0 and 9007199254740991`,
+    ),
+    check('payment_corrections_reason_not_blank', sql`btrim(${table.reason}) <> ''`),
+    index('payment_corrections_reservation_id_idx').on(table.reservationId, table.id),
+  ],
+);

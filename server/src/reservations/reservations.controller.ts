@@ -64,6 +64,27 @@ export class ReservationsController {
           }
         },
       ),
+      correctPayment: implement(contract.reservations.correctPayment).handler(
+        async ({ input, errors }) => {
+          const result = await this.reservationService.correctPayment(input);
+          switch (result.kind) {
+            case 'corrected':
+              return result.reservation;
+            case 'not_found':
+              throw errors.NOT_FOUND();
+            case 'not_completed':
+            case 'amount_changed':
+              throw errors.CONFLICT({ data: { reservation: result.reservation } });
+          }
+        },
+      ),
+      paymentCorrections: implement(contract.reservations.paymentCorrections).handler(
+        async ({ input, errors }) => {
+          const result = await this.reservationService.getPaymentCorrections(input.id);
+          if (result.kind === 'not_found') throw errors.NOT_FOUND();
+          return result.corrections;
+        },
+      ),
     };
   }
 }

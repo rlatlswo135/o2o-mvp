@@ -1,4 +1,5 @@
 import type {
+  PaymentCorrection,
   PaymentInput,
   Reservation,
   ReservationCustomer,
@@ -7,14 +8,19 @@ import type {
 } from '@o2o/shared/contracts';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 
-import { reservations, reservationTreatments } from '@db/schemas/reservations.schema.js';
+import {
+  paymentCorrections,
+  reservations,
+  reservationTreatments,
+} from '@db/schemas/reservations.schema.js';
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, eq, gte, isNull, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt } from 'drizzle-orm';
 
 import type { Transaction } from '@/shared/transaction/transaction.service.js';
 
 import {
+  toPaymentCorrection,
   toReservation,
   toReservationInsert,
   toReservations,
@@ -111,6 +117,44 @@ export class ReservationsRepository {
 
     const reservationTreatments = await this.findTreatmentRows(id, tx);
     return toReservation(row, reservationTreatments);
+  }
+
+  /**
+   * 지금 결제 금액을 정정 후 금액으로 바꾸고 정정 한 건을 남긴다. 둘을 함께 써야 해서 tx를 꼭 받는다.
+   * 완료된 행만 고친다. 기준 금액 비교는 잠금 뒤 서비스가 한다.
+   */
+  async correctPayment(
+    id: number,
+    correction: Pick<PaymentCorrection, 'delta' | 'reason' | 'amountAfter'>,
+    tx: Transaction,
+  ): Promise<Reservation> {
+    const [row] = await tx
+      .update(reservations)
+      .set({ paymentAmount: correction.amountAfter })
+      .where(and(eq(reservations.id, id), isNotNull(reservations.completedAt)))
+      .returning();
+    if (!row) throw new Error('완료된 예약을 찾지 못해 결제를 정정하지 않았어요.');
+
+    await tx
+      .insert(paymentCorrections)
+      .values({ reservationId: id, correctedAt: new Date(), ...correction });
+    return toReservation(row, await this.findTreatmentRows(id, tx));
+  }
+
+  /** 정정 이력을 최근 것부터 돌려준다. 예약이 없으면 undefined. */
+  async findCorrections(reservationId: number): Promise<PaymentCorrection[] | undefined> {
+    const [found] = await this.db
+      .select({ id: reservations.id })
+      .from(reservations)
+      .where(eq(reservations.id, reservationId));
+    if (!found) return undefined;
+
+    const rows = await this.db
+      .select()
+      .from(paymentCorrections)
+      .where(eq(paymentCorrections.reservationId, reservationId))
+      .orderBy(desc(paymentCorrections.id));
+    return rows.map(toPaymentCorrection);
   }
 
   /**

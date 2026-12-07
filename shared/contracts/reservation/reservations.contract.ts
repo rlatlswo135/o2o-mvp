@@ -2,7 +2,10 @@ import { oc } from "@orpc/contract";
 import { openapi } from "@orpc/openapi";
 import { z } from "zod";
 
+import { pathIdSchema } from "../id.schema.ts";
 import {
+  paymentCorrectionInputSchema,
+  paymentCorrectionSchema,
   paymentInputSchema,
   reservationCancelInputSchema,
   reservationConflictSchema,
@@ -45,4 +48,16 @@ export const reservationsContract = {
     .input(paymentInputSchema)
     .output(reservationSchema)
     .errors({ NOT_FOUND: {}, CONFLICT: { data: reservationConflictSchema } }),
+  // 완료된 예약의 결제 금액을 증감액·사유로 고친다. 완료되지 않았거나 지금 금액이 기준 금액과 다르면 409
+  correctPayment: oc
+    .meta(openapi({ method: "POST", path: "/reservations/{id}/payment/corrections" }))
+    .input(paymentCorrectionInputSchema)
+    .output(reservationSchema)
+    .errors({ NOT_FOUND: {}, CONFLICT: { data: reservationConflictSchema } }),
+  // 정정 이력, 최근 것부터. 완료되지 않았거나 정정한 적이 없으면 빈 목록
+  paymentCorrections: oc
+    .meta(openapi({ method: "GET", path: "/reservations/{id}/payment/corrections" }))
+    .input(pathIdSchema)
+    .output(z.array(paymentCorrectionSchema))
+    .errors({ NOT_FOUND: {} }),
 };

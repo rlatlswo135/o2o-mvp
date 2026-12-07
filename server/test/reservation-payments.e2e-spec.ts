@@ -169,3 +169,121 @@ describe('완료된 예약', () => {
     expect(await listOf(server)).toEqual([winner]);
   });
 });
+
+describe('결제 정정', () => {
+  async function completeReservation(amount: number) {
+    const created = await createReservation();
+    const { body: completed } = await request(created.server)
+      .post(`/reservations/${created.reservation.id}/payment`)
+      .send({ amount, method: 'cash' })
+      .expect(200);
+    const correct = (body: object) =>
+      request(created.server).post(`/reservations/${completed.id}/payment/corrections`).send(body);
+    const corrections = async () =>
+      (
+        await request(created.server)
+          .get(`/reservations/${completed.id}/payment/corrections`)
+          .expect(200)
+      ).body;
+    return { ...created, completed, correct, corrections };
+  }
+
+  it('증감액·사유로 고치면 지금 금액이 바뀌고 이력이 최근 것부터 쌓인다', async () => {
+    const { server, completed, correct, corrections } = await completeReservation(45000);
+    expect(await corrections()).toEqual([]);
+
+    const { body: first } = await correct({
+      expectedAmount: 45000,
+      delta: 5000,
+      reason: '  5천 원 덜 입력  ',
+    }).expect(200);
+    expect(first).toEqual({ ...completed, payment: { amount: 50000, method: 'cash' } });
+    expect(await corrections()).toEqual([
+      {
+        id: expect.any(Number),
+        correctedAt: expect.any(Number),
+        delta: 5000,
+        reason: '5천 원 덜 입력',
+        amountAfter: 50000,
+      },
+    ]);
+
+    const { body: second } = await correct({
+      expectedAmount: 50000,
+      delta: -10000,
+      reason: '할인 누락',
+    }).expect(200);
+    expect(second.payment).toEqual({ amount: 40000, method: 'cash' });
+    // 지금 금액 = 처음 금액 + 증감액 합, 정정 후 금액은 그때까지의 합이다
+    const history = await corrections();
+    expect(
+      history.map(({ delta, amountAfter }: { delta: number; amountAfter: number }) => [
+        delta,
+        amountAfter,
+      ]),
+    ).toEqual([
+      [-10000, 40000],
+      [5000, 50000],
+    ]);
+    expect(history[0].correctedAt).toBeGreaterThanOrEqual(history[1].correctedAt);
+    // 완료 시각·수단은 정정해도 그대로다
+    expect(await listOf(server)).toEqual([second]);
+    expect(second.completedAt).toBe(completed.completedAt);
+  });
+
+  it('증감액 0, 사유 없음, 정정 후 0원 미만은 400이고 금액·이력은 그대로다', async () => {
+    const { server, completed, correct, corrections } = await completeReservation(50000);
+    await correct({ expectedAmount: 50000, delta: 0, reason: '없음' }).expect(400);
+    await correct({ expectedAmount: 50000, delta: 1000, reason: '   ' }).expect(400);
+    await correct({ expectedAmount: 50000, delta: 1000 }).expect(400);
+    await correct({ expectedAmount: 50000, delta: -60000, reason: '과다 차감' }).expect(400);
+    await correct({ expectedAmount: 50000, delta: 1.5, reason: '소수' }).expect(400);
+
+    expect(await listOf(server)).toEqual([completed]);
+    expect(await corrections()).toEqual([]);
+  });
+
+  it('같은 기준 금액으로 두 번 정정하면 첫 번째만 반영되고 두 번째는 409에 확인한 예약을 담는다', async () => {
+    const { correct, corrections } = await completeReservation(50000);
+    const body = { expectedAmount: 50000, delta: 5000, reason: '추가 시술' };
+    const { body: corrected } = await correct(body).expect(200);
+    expect(corrected.payment.amount).toBe(55000);
+
+    const { body: conflict } = await correct(body).expect(409);
+    expect(conflict.data).toEqual({ reservation: corrected });
+    expect(await corrections()).toHaveLength(1);
+  });
+
+  it('같은 기준 금액의 정정 두 요청이 겹쳐도 한 번만 반영된다', async () => {
+    const { correct, corrections } = await completeReservation(50000);
+    const body = { expectedAmount: 50000, delta: 5000, reason: '추가 시술' };
+    const responses = await Promise.all([correct(body), correct(body)]);
+    expect(responses.map(({ status }) => status).sort((a, b) => a - b)).toEqual([200, 409]);
+    expect(await corrections()).toHaveLength(1);
+  });
+
+  it('미완료·취소된 예약은 409, 없는 예약은 정정·이력 모두 404다', async () => {
+    const { server, reservation } = await createReservation();
+    const correct = (id: number) =>
+      request(server)
+        .post(`/reservations/${id}/payment/corrections`)
+        .send({ expectedAmount: 0, delta: 1000, reason: '정정' });
+
+    const open = await correct(reservation.id).expect(409);
+    expect(open.body.data).toEqual({ reservation });
+
+    const { body: cancelled } = await request(server)
+      .post(`/reservations/${reservation.id}/cancel`)
+      .send({ reason: null })
+      .expect(200);
+    const closed = await correct(reservation.id).expect(409);
+    expect(closed.body.data).toEqual({ reservation: cancelled });
+    await request(server)
+      .get(`/reservations/${reservation.id}/payment/corrections`)
+      .expect(200)
+      .expect([]);
+
+    await correct(999999).expect(404);
+    await request(server).get('/reservations/999999/payment/corrections').expect(404);
+  });
+});

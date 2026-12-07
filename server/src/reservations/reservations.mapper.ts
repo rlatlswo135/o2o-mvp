@@ -1,5 +1,14 @@
-import type { reservations, reservationTreatments } from '@db/schemas/reservations.schema.js';
-import type { Reservation, ReservationPayment, ReservationTreatment } from '@o2o/shared/contracts';
+import type {
+  paymentCorrections,
+  reservations,
+  reservationTreatments,
+} from '@db/schemas/reservations.schema.js';
+import type {
+  PaymentCorrection,
+  Reservation,
+  ReservationPayment,
+  ReservationTreatment,
+} from '@o2o/shared/contracts';
 
 import { paymentMethodSchema } from '@o2o/shared/contracts';
 
@@ -44,6 +53,18 @@ export function toReservation(
 function toPayment({ paymentAmount, paymentMethod }: ReservationRow): ReservationPayment | null {
   if (paymentAmount === null || paymentMethod === null) return null;
   return { amount: paymentAmount, method: paymentMethodSchema.parse(paymentMethod) };
+}
+
+export function toPaymentCorrection(
+  row: typeof paymentCorrections.$inferSelect,
+): PaymentCorrection {
+  return {
+    id: row.id,
+    correctedAt: row.correctedAt.getTime(),
+    delta: row.delta,
+    reason: row.reason,
+    amountAfter: row.amountAfter,
+  };
 }
 
 /** 조인 행을 예약별로 묶고, 조회 순서와 각 예약의 시술 순서를 유지한다. */
