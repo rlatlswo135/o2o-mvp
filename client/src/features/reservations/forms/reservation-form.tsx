@@ -126,6 +126,7 @@ export function ReservationForm({
   });
 
   const selectedStaffId = useStore(form.store, (state) => state.values.staffId);
+  const staffChosen = useStore(form.store, (state) => state.fieldMeta.staffId?.isDirty ?? false);
 
   // 시술 칸은 첫 체크박스로, 체크박스가 없으면(불러오기 실패) 다시 시도 버튼으로 옮긴다
   const focusField = (name: string | undefined) => {
@@ -165,7 +166,7 @@ export function ReservationForm({
 
   const customerNoteId = `${baseId}-customer-note`;
   const staffNoteId = `${baseId}-staff-note`;
-  const staff = staffField(choices, selectedStaffId);
+  const staff = staffField(choices, selectedStaffId, staffChosen);
   const staffListed = staffKind === "ready" || staffKind === "empty";
   const treatmentNoteId = `${baseId}-treatment-note`;
   const keptCustomer = kept?.customer ?? null;
@@ -258,13 +259,14 @@ export function ReservationForm({
                 <Field label="담당자" error={firstError(field.state.meta.errors)} required>
                   <Select
                     name={field.name}
-                    value={field.state.value}
+                    value={staff.needsChoice ? "" : field.state.value}
                     disabled={saving || locked}
                     aria-describedby={staffKind === "ready" ? undefined : staffNoteId}
                     onChange={(event) => field.handleChange(event.target.value)}
                   >
-                    {/* 등록은 미리 골라 두지 않는다. 미리 골라 두면 남의 매출로 잘못 잡힌다 */}
-                    {!kept && (
+                    {/* 등록은 미리 골라 두지 않는다. 미리 골라 두면 남의 매출로 잘못 잡힌다.
+                        수정도 골라 둔 담당자를 더 고를 수 없게 되면 자리 표시로 다시 고르게 한다 */}
+                    {(!kept || staff.needsChoice) && (
                       <option value="">
                         {staffListed
                           ? "담당자를 선택해주세요"

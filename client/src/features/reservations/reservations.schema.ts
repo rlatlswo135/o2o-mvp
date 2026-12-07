@@ -206,19 +206,31 @@ function onlyStaff(choices: ReservationChoices, selected: string): ReservationSt
 
 export type StaffOption = { id: number; label: string };
 
-// hidden: 칸 없이 쓰는 담당자 한 명으로 저장. shown: 고르는 칸(등록은 자리 표시를 앞에 둔다)
-export type StaffField = { kind: "hidden" } | { kind: "shown"; options: StaffOption[] };
+// hidden: 칸 없이 쓰는 담당자 한 명으로 저장. shown: 고르는 칸.
+// needsChoice: 골라 둔 값이 선택지에 없다(안 골랐거나 그 사이 고를 수 없게 됐다). 자리 표시를 골라 둔 것으로 보여
+// 남은 담당자를 골랐을 때 값이 실제로 바뀌게 한다(없는 값이면 select가 첫 선택지를 고른 것처럼 보인다)
+export type StaffField =
+  | { kind: "hidden" }
+  | { kind: "shown"; options: StaffOption[]; needsChoice: boolean };
 
-// selected: 폼에서 지금 골라 둔 담당자 id(안 골랐으면 "")
-export function staffField(choices: ReservationChoices, selected: string): StaffField {
-  if (onlyStaff(choices, selected)) return { kind: "hidden" };
+// selected: 폼에서 지금 골라 둔 담당자 id(안 골랐으면 ""). chosen: 사용자가 칸에서 고른 적이 있다.
+// 고른 적이 있으면 한 명만 남아도 칸을 숨기지 않는다(고르는 도중 칸이 사라지지 않게)
+export function staffField(
+  choices: ReservationChoices,
+  selected: string,
+  chosen = false,
+): StaffField {
+  if (!chosen && onlyStaff(choices, selected)) return { kind: "hidden" };
+  const options = staffOptions(choices);
+  const needsChoice = !options.some((option) => String(option.id) === selected);
+  return { kind: "shown", options, needsChoice };
+}
+
+function staffOptions(choices: ReservationChoices): StaffOption[] {
   const { staff, keptStaff } = choices;
   // 목록을 몰라도 저장된 담당자는 그대로 둘 수 있다
   if (!isListed(staff.kind)) {
-    return {
-      kind: "shown",
-      options: keptStaff ? [{ id: keptStaff.id, label: keptStaff.name }] : [],
-    };
+    return keptStaff ? [{ id: keptStaff.id, label: keptStaff.name }] : [];
   }
 
   const keptNow = staff.items.find((item) => item.id === keptStaff?.id);
@@ -233,7 +245,7 @@ export function staffField(choices: ReservationChoices, selected: string): Staff
         ? `${keptStaff.name} (예약 당시 정보)`
         : item.name,
   }));
-  return { kind: "shown", options: [...inactiveKept, ...options] };
+  return [...inactiveKept, ...options];
 }
 
 function staffIdOf(

@@ -66,6 +66,7 @@ describe("예약 등록의 담당자 칸", () => {
         { id: owner.id, label: "사장님" },
         { id: jisu.id, label: "지수" },
       ],
+      needsChoice: true,
     });
     expect(save("", from)).toEqual({ errors: [["staffId", staffMessages.none]] });
     expect(save(String(jisu.id), from)).toEqual({ staffId: jisu.id });
@@ -80,19 +81,24 @@ describe("예약 등록의 담당자 칸", () => {
   it("고른 담당자가 폼을 연 사이 쓰지 않음이 되어 한 명만 남으면 칸을 남기고 다시 고르게 한다", () => {
     const from = choices(ready(owner, { ...jisu, active: false }));
 
-    expect(staffField(from, String(jisu.id))).toEqual({
+    expect(staffField(from, String(jisu.id), true)).toEqual({
       kind: "shown",
       options: [{ id: owner.id, label: "사장님" }],
+      needsChoice: true,
     });
     expect(save(String(jisu.id), from)).toEqual({
       errors: [["staffId", staffMessages.unavailable]],
     });
   });
 
-  it("남은 한 명을 골라 두었으면 칸 없이 그 담당자로 저장한다", () => {
+  it("다시 고르면 남은 한 명이 골라진 채 칸이 그대로 있고 그 담당자로 저장한다", () => {
     const from = choices(ready(owner, { ...jisu, active: false }));
 
-    expect(staffField(from, String(owner.id))).toEqual({ kind: "hidden" });
+    expect(staffField(from, String(owner.id), true)).toEqual({
+      kind: "shown",
+      options: [{ id: owner.id, label: "사장님" }],
+      needsChoice: false,
+    });
     expect(save(String(owner.id), from)).toEqual({ staffId: owner.id });
   });
 
@@ -100,7 +106,7 @@ describe("예약 등록의 담당자 칸", () => {
     const loading = choices({ kind: "loading", items: [] });
     const failed = choices({ kind: "failed", items: [] });
 
-    expect(staffField(loading, "")).toEqual({ kind: "shown", options: [] });
+    expect(staffField(loading, "")).toEqual({ kind: "shown", options: [], needsChoice: true });
     expect(save("", loading)).toEqual({ errors: [["staffId", staffMessages.loading]] });
     expect(save("", failed)).toEqual({ errors: [["staffId", staffMessages.failed]] });
   });
@@ -126,6 +132,7 @@ describe("예약 수정의 담당자 칸", () => {
         { id: minho.id, label: "민호 (쓰지 않는 담당자)" },
         { id: owner.id, label: "사장님" },
       ],
+      needsChoice: false,
     });
     expect(save(String(minho.id), from)).toEqual({ staffId: minho.id });
     expect(save(String(owner.id), from)).toEqual({ staffId: owner.id });
@@ -143,22 +150,32 @@ describe("예약 수정의 담당자 칸", () => {
         { id: owner.id, label: "사장님" },
         { id: jisu.id, label: "지수 (예약 당시 정보)" },
       ],
+      needsChoice: false,
     });
   });
 
-  it("저장된 담당자에서 다른 담당자로 고른 뒤 그 담당자가 쓰지 않음이 되면 칸을 남긴다", () => {
+  it("저장된 담당자에서 다른 담당자로 고른 뒤 그 담당자가 쓰지 않음이 되면 자리 표시로 다시 고르게 한다", () => {
     const from = choices(ready(owner, { ...jisu, active: false }), {
       id: owner.id,
       name: "사장님",
     });
 
-    expect(staffField(from, String(jisu.id))).toEqual({
+    // 골라 둔 값이 선택지에 없으면 select가 사장님을 고른 것처럼 보여 다시 골라도 값이 바뀌지 않는다
+    expect(staffField(from, String(jisu.id), true)).toEqual({
       kind: "shown",
       options: [{ id: owner.id, label: "사장님" }],
+      needsChoice: true,
     });
     expect(save(String(jisu.id), from)).toEqual({
       errors: [["staffId", staffMessages.unavailable]],
     });
+
+    expect(staffField(from, String(owner.id), true)).toEqual({
+      kind: "shown",
+      options: [{ id: owner.id, label: "사장님" }],
+      needsChoice: false,
+    });
+    expect(save(String(owner.id), from)).toEqual({ staffId: owner.id });
   });
 
   it("담당자 목록을 몰라도 저장된 담당자는 그대로 둘 수 있다", () => {
@@ -167,6 +184,7 @@ describe("예약 수정의 담당자 칸", () => {
     expect(staffField(from, String(jisu.id))).toEqual({
       kind: "shown",
       options: [{ id: jisu.id, label: "지수" }],
+      needsChoice: false,
     });
     expect(save(String(jisu.id), from)).toEqual({ staffId: jisu.id });
   });
