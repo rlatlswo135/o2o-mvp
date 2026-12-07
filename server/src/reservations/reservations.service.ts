@@ -1,4 +1,5 @@
 import type {
+  PaymentInput,
   Reservation,
   ReservationCancelInput,
   ReservationInput,
@@ -76,14 +77,14 @@ export class ReservationsService {
   }
 
   // 먼저 본문 행을 잠그고 읽은 뒤 판단한다. 같은 예약을 다루는 수정·취소는 이 잠금 앞에서 줄을 서므로
-  // 읽은 '미취소'가 쓰기 때까지 유지된다(I5). 그대로 둔 고객·시술은 예약 당시 값을 쓰고, 새로 고른 것만
+  // 읽은 '미취소·미완료'가 쓰기 때까지 유지된다(I5). 그대로 둔 고객·시술은 예약 당시 값을 쓰고, 새로 고른 것만
   // 마스터에서 확인한다(I3). 담당자도 같다. 종료 시각은 합친 스냅샷으로 다시 계산한다(I1).
   updateReservation(input: ReservationUpdateInput): Promise<UpdateReservationResult> {
     return this.transaction.run(async (tx) => {
       const current = await this.reservations.findForUpdate(input.id, tx);
       if (!current) return { kind: 'not_found' };
 
-      if (current.cancelledAt !== null) return { kind: 'already_cancelled', reservation: current };
+      if (isClosed(current)) return { kind: 'closed', reservation: current };
 
       const customer =
         input.customerId === current.customer.id
@@ -136,10 +137,24 @@ export class ReservationsService {
       const current = await this.reservations.findForUpdate(input.id, tx);
       if (!current) return { kind: 'not_found' };
 
-      if (current.cancelledAt !== null) return { kind: 'already_cancelled', reservation: current };
+      if (isClosed(current)) return { kind: 'closed', reservation: current };
 
       const reservation = await this.reservations.cancel(current.id, input.reason, tx);
       return { kind: 'cancelled', reservation };
+    });
+  }
+
+  // 취소와 같은 순서로 다룬다. 같은 예약에 결제 기록이 겹치면 뒤 요청은 앞 요청이 남긴 완료를 읽고 409로 끝나
+  // 결제는 한 번만 기록된다. 시작 시각 전에도 기록할 수 있다(선결제)
+  recordPayment({ id, ...payment }: PaymentInput): Promise<RecordPaymentResult> {
+    return this.transaction.run(async (tx) => {
+      const current = await this.reservations.findForUpdate(id, tx);
+      if (!current) return { kind: 'not_found' };
+
+      if (isClosed(current)) return { kind: 'closed', reservation: current };
+
+      const reservation = await this.reservations.complete(current.id, payment, tx);
+      return { kind: 'recorded', reservation };
     });
   }
 
@@ -205,9 +220,13 @@ function computeEndAt(
   return { kind: 'ok', endAt: endAt.ms };
 }
 
+// 취소·완료된 예약은 더 바꿀 수 없다
+const isClosed = ({ cancelledAt, completedAt }: Reservation) =>
+  cancelledAt !== null || completedAt !== null;
+
 // 서비스는 HTTP와 oRPC를 모른다. 무슨 일이 있었는지(kind)만 돌려주고, 응답 코드로 바꾸는 일은 컨트롤러가 한다.
-// 거부·없음·이미 취소는 예외가 아니라 결과다. 예외는 '저장이 실패했다'는 뜻으로만 남겨 둔다.
-type AlreadyCancelled = ServiceResult<'already_cancelled', { reservation: Reservation }>;
+// 거부·없음·이미 취소·완료는 예외가 아니라 결과다. 예외는 '저장이 실패했다'는 뜻으로만 남겨 둔다.
+type Closed = ServiceResult<'closed', { reservation: Reservation }>;
 
 export type CreateReservationResult =
   | Created<{ reservation: Reservation }>
@@ -216,10 +235,15 @@ export type CreateReservationResult =
 export type UpdateReservationResult =
   | Updated<{ reservation: Reservation }>
   | NotFound
-  | AlreadyCancelled
+  | Closed
   | Rejected<ReservationRejection>;
 
 export type CancelReservationResult =
   | ServiceResult<'cancelled', { reservation: Reservation }>
   | NotFound
-  | AlreadyCancelled;
+  | Closed;
+
+export type RecordPaymentResult =
+  | ServiceResult<'recorded', { reservation: Reservation }>
+  | NotFound
+  | Closed;

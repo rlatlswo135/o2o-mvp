@@ -104,8 +104,15 @@ export const reservationRejectionSchema = z.discriminatedUnion("reason", [
   z.object({ reason: z.literal("staff_unavailable") }),
 ]);
 
-// 이미 취소된 예약(409). 재조회에 기대지 않도록 서버가 확인한 예약을 함께 준다
-export const reservationCancelledSchema = z.object({
+// 결제 기록. 받은 금액과 수단만 보낸다. 기록 시각(= 완료 시각)은 서버가 정한다
+export const paymentInputSchema = pathIdSchema.extend({
+  amount: z.number().int().nonnegative(),
+  method: paymentMethodSchema,
+});
+
+// 이미 취소·완료되어 더 바꿀 수 없는 예약(409). 재조회에 기대지 않도록 서버가 확인한 예약을 함께 준다.
+// 취소인지 완료인지는 확인한 예약의 cancelledAt·completedAt으로 구분한다
+export const reservationConflictSchema = z.object({
   reservation: reservationSchema,
 });
 
@@ -120,6 +127,7 @@ export type ReservationInput = z.output<typeof reservationInputSchema>;
 export type ReservationUpdateInput = z.output<typeof reservationUpdateInputSchema>;
 export type ReservationCancelInput = z.output<typeof reservationCancelInputSchema>;
 export type ReservationRejection = z.output<typeof reservationRejectionSchema>;
+export type PaymentInput = z.output<typeof paymentInputSchema>;
 
 function isSupportedYear(year: number) {
   return year >= minYear && year <= maxYear;

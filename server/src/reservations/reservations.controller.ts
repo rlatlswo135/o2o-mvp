@@ -32,7 +32,7 @@ export class ReservationsController {
             return result.reservation;
           case 'not_found':
             throw errors.NOT_FOUND();
-          case 'already_cancelled':
+          case 'closed':
             throw errors.CONFLICT({ data: { reservation: result.reservation } });
           case 'rejected': {
             const { kind: _kind, ...data } = result;
@@ -47,10 +47,23 @@ export class ReservationsController {
             return result.reservation;
           case 'not_found':
             throw errors.NOT_FOUND();
-          case 'already_cancelled':
+          case 'closed':
             throw errors.CONFLICT({ data: { reservation: result.reservation } });
         }
       }),
+      recordPayment: implement(contract.reservations.recordPayment).handler(
+        async ({ input, errors }) => {
+          const result = await this.reservationService.recordPayment(input);
+          switch (result.kind) {
+            case 'recorded':
+              return result.reservation;
+            case 'not_found':
+              throw errors.NOT_FOUND();
+            case 'closed':
+              throw errors.CONFLICT({ data: { reservation: result.reservation } });
+          }
+        },
+      ),
     };
   }
 }
