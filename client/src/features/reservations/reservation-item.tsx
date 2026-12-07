@@ -77,9 +77,9 @@ export function ReservationItem({ reservation, showStaff, ...actions }: Reservat
           </>
         )}
       </div>
-      {/* 취소된 예약은 바꿀 수 없어 버튼을 두지 않는다 */}
+      {/* 취소된 예약은 바꿀 수 없어 버튼을 두지 않는다. 미완료는 버튼이 셋이라 내용 아래 한 줄로 내린다 */}
       {!cancelled && (
-        <div {...stylex.props(styles.actions)}>
+        <div {...stylex.props(styles.actions, !payment && styles.actionsRow)}>
           <ReservationActions reservation={reservation} {...actions} />
         </div>
       )}
@@ -139,6 +139,11 @@ const styles = stylex.create({
     display: "flex",
     alignSelf: "end",
     gap: "8px",
+  },
+  actionsRow: {
+    gridColumn: "1 / -1",
+    justifyContent: "flex-end",
+    paddingBlockStart: "4px",
   },
   muted: {
     color: colors.textMuted,

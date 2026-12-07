@@ -7,7 +7,7 @@ import { queryOptions } from "@tanstack/react-query";
 
 import { api, isRejection } from "@/shared/api/api.ts";
 
-import type { CancelInput } from "./reservations.schema.ts";
+import type { CancelInput, PaymentFormInput } from "./reservations.schema.ts";
 
 import { customerQueries } from "../customers/customers.api.ts";
 import { staffQueries } from "../staff/staff.api.ts";
@@ -32,6 +32,7 @@ export const reservationMutationKeys = {
   create: () => [...reservationMutationKeys.all(), "create"] as const,
   update: () => [...reservationMutationKeys.all(), "update"] as const,
   cancel: () => [...reservationMutationKeys.all(), "cancel"] as const,
+  recordPayment: () => [...reservationMutationKeys.all(), "recordPayment"] as const,
 };
 
 function listParams(queryKey: QueryKey): ReservationListParams | null {
@@ -195,5 +196,41 @@ export async function cancelReservation(
   }
   if (isRejection(error)) return { kind: "rejected" };
   void refreshLists(queryClient, null);
+  return { kind: "unknown" };
+}
+
+export type RecordPaymentResult =
+  | { kind: "recorded"; reservation: Reservation }
+  // 먼저 완료·취소됨. 서버가 확인한 예약을 함께 준다
+  | { kind: "closed"; reservation: Reservation; refreshed: boolean }
+  | { kind: "not_found"; refreshed: boolean }
+  | { kind: "rejected" }
+  | { kind: "unknown" };
+
+// 결제 기록 후 목록 반영. 이미 완료·취소된 예약은 확인한 실제 상태를 목록에 반영한다.
+// 결과를 모르면 목록을 다시 불러온다. 다시 보내도 서버가 이미 완료면 거절해 결제는 한 번만 남는다
+export async function recordPayment(
+  queryClient: QueryClient,
+  id: number,
+  input: PaymentFormInput,
+): Promise<RecordPaymentResult> {
+  const { error, data: reservation } = await safe(api.reservations.recordPayment({ id, ...input }));
+  if (!error) {
+    await refreshLists(queryClient, { upsert: reservation });
+    return { kind: "recorded", reservation };
+  }
+  if (isDefinedError(error) && error.code === "NOT_FOUND") {
+    return { kind: "not_found", refreshed: await refreshLists(queryClient, { remove: id }) };
+  }
+  if (isDefinedError(error) && error.code === "CONFLICT") {
+    const closed = error.data.reservation;
+    return {
+      kind: "closed",
+      reservation: closed,
+      refreshed: await refreshLists(queryClient, { upsert: closed }),
+    };
+  }
+  if (isRejection(error)) return { kind: "rejected" };
+  await refreshLists(queryClient, null);
   return { kind: "unknown" };
 }

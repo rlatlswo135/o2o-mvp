@@ -2,6 +2,7 @@ import { isSupportedDate } from "@o2o/shared/contracts";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { ReservationsPage } from "@/features/reservations/reservations-page.tsx";
+import { treatmentQueries } from "@/features/treatments/treatments.api.ts";
 
 // cancelled는 켜졌을 때 숫자 1(주소 ?cancelled=1). 문자열 "1"로 쓰면 주소가 %221%22가 된다
 type ReservationsSearch = {
@@ -36,5 +37,7 @@ export const Route = createFileRoute("/_app/reservations")({
       });
     }
   },
+  // 결제 기록 창이 열리는 순간 시술 가격으로 금액을 채울 수 있게 미리 불러 둔다(새로고침 직후 포함)
+  loader: ({ context }) => context.queryClient.prefetchQuery(treatmentQueries.list()),
   component: ReservationsPage,
 });

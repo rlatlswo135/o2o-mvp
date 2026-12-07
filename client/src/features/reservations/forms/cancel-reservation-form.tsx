@@ -2,7 +2,6 @@ import type { Reservation } from "@o2o/shared/contracts";
 import type { FormEvent } from "react";
 
 import { kst } from "@o2o/shared/date";
-import * as stylex from "@stylexjs/stylex";
 import { useForm } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -10,16 +9,16 @@ import { flushSync } from "react-dom";
 
 import type { NoticeContent } from "@/shared/ui";
 
-import { formatPhone } from "@/shared/format/phone.ts";
 import { Button, Field, Textarea, toast } from "@/shared/ui";
-import { colors, controls } from "@/shared/ui/theme.stylex.ts";
 
 import type { CancelInput } from "../reservations.schema.ts";
 
 import { cancelReservation, reservationMutationKeys } from "../reservations.api.ts";
 import { cancelInputSchema } from "../reservations.schema.ts";
-import { formatDay, formatMinutes, formatMoment, formatMonthDay } from "../reservations.util.ts";
+import { formatMonthDay } from "../reservations.util.ts";
 import { DialogLayout } from "./dialog-layout.tsx";
+import { alreadyCancelledDescription, listNote } from "./reservation-notices.ts";
+import { ReservationSummary } from "./reservation-summary.tsx";
 
 export type CancelReservationFormProps = {
   reservation: Reservation;
@@ -27,25 +26,11 @@ export type CancelReservationFormProps = {
   onClose: () => void;
 };
 
-// 확인한 상태는 목록에 이미 반영했다. 목록을 다시 불러오지 못했으면 그 사실을 따로 알린다
-const listNote = (refreshed: boolean) =>
-  refreshed
-    ? "목록을 최신 상태로 바꿨어요."
-    : "목록을 다시 불러오지 못했으니 목록에서 다시 시도해주세요.";
-
 // 취소됐을 수도 있어 '예약은 그대로'라고 단정하지 않는다. 반복 취소는 처음 기록을 바꾸지 않는다
 const cancelUnknown: NoticeContent = {
   tone: "warning",
   title: "취소됐는지 확인하지 못했어요.",
   description: "서버에서 취소됐을 수도 있어요. 다시 시도해도 처음 취소한 기록은 바뀌지 않아요.",
-};
-
-// 서버가 확인한 처음 취소 시각·사유. 목록 재조회 결과에 기대지 않는다
-const alreadyCancelledDescription = ({ cancelledAt, cancelReason, startAt }: Reservation) => {
-  const when = cancelledAt === null ? "" : `${formatMoment(cancelledAt, kst(startAt).year)}에 `;
-  const record =
-    cancelReason === null ? "처음 취소한 기록" : `처음 취소한 기록(사유: ${cancelReason})`;
-  return `${when}먼저 취소됐어요. ${record}은 그대로 남아 있어요.`;
 };
 
 export function CancelReservationForm({
@@ -135,9 +120,6 @@ export function CancelReservationForm({
     void form.handleSubmit();
   };
 
-  const { customer, treatments, startAt, endAt } = reservation;
-  const totalMinutes = treatments.reduce((sum, treatment) => sum + treatment.duration, 0);
-
   const handleClose = () => {
     if (!saving) onClose();
   };
@@ -150,46 +132,7 @@ export function CancelReservationForm({
       </DialogLayout.Header>
       <DialogLayout.Form noValidate aria-busy={saving || undefined} onSubmit={handleSubmit}>
         <DialogLayout.Body>
-          <div {...stylex.props(styles.summary)}>
-            <p {...stylex.props(styles.summaryWho)}>
-              {customer.name} · {formatPhone(customer.phone)}
-            </p>
-            <p {...stylex.props(styles.summaryWhen)}>
-              <span {...stylex.props(styles.nowrap)}>
-                {formatDay(startAt)} {kst(startAt).time()}
-              </span>{" "}
-              –{" "}
-              <span {...stylex.props(styles.nowrap)}>
-                {kst(startAt).isSameDay(kst(endAt))
-                  ? kst(endAt).time()
-                  : `${formatDay(endAt, kst(startAt).year)} ${kst(endAt).time()}`}
-              </span>
-            </p>
-            {treatments.length === 1 ? (
-              treatments.map((treatment) => (
-                <p key={treatment.id} {...stylex.props(styles.summaryTreatment)}>
-                  {treatment.name} ·{" "}
-                  <span {...stylex.props(styles.nowrap)}>{formatMinutes(treatment.duration)}</span>
-                </p>
-              ))
-            ) : (
-              <>
-                <ul {...stylex.props(styles.treatments)}>
-                  {treatments.map((treatment) => (
-                    <li key={treatment.id}>
-                      {treatment.name} ·{" "}
-                      <span {...stylex.props(styles.nowrap)}>
-                        {formatMinutes(treatment.duration)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <p {...stylex.props(styles.summaryTreatment)}>
-                  시술 {treatments.length}개 · 총 {formatMinutes(totalMinutes)}
-                </p>
-              </>
-            )}
-          </div>
+          <ReservationSummary reservation={reservation} />
 
           <form.Field name="reason">
             {(field) => (
@@ -234,50 +177,6 @@ export function CancelReservationForm({
     </DialogLayout.Root>
   );
 }
-
-const styles = stylex.create({
-  summary: {
-    display: "flex",
-    flexDirection: "column",
-    gap: "2px",
-    padding: "12px 16px",
-    borderRadius: controls.radius,
-    backgroundColor: colors.neutralSurface,
-  },
-  summaryWho: {
-    margin: 0,
-    fontSize: "13px",
-    fontWeight: 650,
-    lineHeight: "20px",
-    overflowWrap: "anywhere",
-  },
-  summaryWhen: {
-    margin: 0,
-    fontSize: "13px",
-    lineHeight: "20px",
-    fontVariantNumeric: "tabular-nums",
-  },
-  treatments: {
-    marginTop: "2px",
-    marginBottom: 0,
-    marginInline: 0,
-    paddingLeft: "18px",
-    color: colors.textMuted,
-    fontSize: controls.hintFontSize,
-    lineHeight: "18px",
-    overflowWrap: "anywhere",
-  },
-  summaryTreatment: {
-    margin: 0,
-    color: colors.textMuted,
-    fontSize: controls.hintFontSize,
-    lineHeight: "18px",
-    overflowWrap: "anywhere",
-  },
-  nowrap: {
-    whiteSpace: "nowrap",
-  },
-});
 
 // 스키마 오류는 issue 객체, 서버 오류는 문자열
 function firstError(errors: ReadonlyArray<string | { message: string } | undefined>) {

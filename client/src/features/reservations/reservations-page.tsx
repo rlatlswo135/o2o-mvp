@@ -12,6 +12,7 @@ import { Button, Sheet } from "@/shared/ui";
 import { CancelReservationForm } from "./forms/cancel-reservation-form.tsx";
 import { CreateReservationForm } from "./forms/create-reservation-form.tsx";
 import { EditReservationForm } from "./forms/edit-reservation-form.tsx";
+import { RecordPaymentForm } from "./forms/record-payment-form.tsx";
 import { ReservationDateBar } from "./reservation-date-bar.tsx";
 import { ReservationList } from "./reservation-list.tsx";
 import { reservationMutationKeys } from "./reservations.api.ts";
@@ -23,7 +24,8 @@ const route = getRouteApi("/_app/reservations");
 type PanelState =
   | { mode: "create" }
   | { mode: "edit"; reservation: Reservation }
-  | { mode: "cancel"; reservation: Reservation };
+  | { mode: "cancel"; reservation: Reservation }
+  | { mode: "record"; reservation: Reservation };
 
 type FinishOptions = {
   // 저장한 예약의 날짜. 지금 조회 날짜와 다르면 그 날짜로 옮긴다
@@ -61,7 +63,8 @@ export function ReservationsPage() {
   };
 
   const handleRowAction =
-    (mode: "edit" | "cancel") => (reservation: Reservation, trigger: HTMLButtonElement) => {
+    (mode: "edit" | "cancel" | "record") =>
+    (reservation: Reservation, trigger: HTMLButtonElement) => {
       if (saving) return;
       rowTriggerRef.current = trigger;
       setPanel({ mode, reservation });
@@ -87,8 +90,10 @@ export function ReservationsPage() {
       <ReservationList
         date={date}
         includeCancelled={includeCancelled}
+        recordingId={panel?.mode === "record" ? panel.reservation.id : undefined}
         editingId={panel?.mode === "edit" ? panel.reservation.id : undefined}
         cancellingId={panel?.mode === "cancel" ? panel.reservation.id : undefined}
+        onRecord={handleRowAction("record")}
         onEdit={handleRowAction("edit")}
         onCancel={handleRowAction("cancel")}
         conditions={
@@ -134,6 +139,14 @@ export function ReservationsPage() {
         )}
         {panel?.mode === "cancel" && (
           <CancelReservationForm
+            key={panel.reservation.id}
+            reservation={panel.reservation}
+            onFinish={() => handleFinish({ focusOpen: true })}
+            onClose={handleClose}
+          />
+        )}
+        {panel?.mode === "record" && (
+          <RecordPaymentForm
             key={panel.reservation.id}
             reservation={panel.reservation}
             onFinish={() => handleFinish({ focusOpen: true })}

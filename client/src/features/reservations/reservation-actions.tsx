@@ -6,9 +6,11 @@ import { Button } from "@/shared/ui";
 
 export type ReservationActionsProps = {
   reservation: Reservation;
-  // 이 예약의 수정·취소 시트가 열려 있는지. 버튼의 aria-expanded에 쓴다
+  // 이 예약의 결제 기록·수정·취소 시트가 열려 있는지. 버튼의 aria-expanded에 쓴다
+  recording: boolean;
   editing: boolean;
   cancelling: boolean;
+  onRecord: (reservation: Reservation, trigger: HTMLButtonElement) => void;
   onEdit: (reservation: Reservation, trigger: HTMLButtonElement) => void;
   onCancel: (reservation: Reservation, trigger: HTMLButtonElement) => void;
 };
@@ -17,8 +19,10 @@ export type ReservationActionsProps = {
 // 완료된 예약은 수정·취소할 수 없다
 export function ReservationActions({
   reservation,
+  recording,
   editing,
   cancelling,
+  onRecord,
   onEdit,
   onCancel,
 }: ReservationActionsProps) {
@@ -26,6 +30,16 @@ export function ReservationActions({
   if (reservation.completedAt !== null) return null;
   return (
     <>
+      <Button
+        variant="secondary"
+        size="small"
+        aria-label={`${label} 결제 기록`}
+        aria-haspopup="dialog"
+        aria-expanded={recording}
+        onClick={(event) => onRecord(reservation, event.currentTarget)}
+      >
+        결제 기록
+      </Button>
       <Button
         variant="secondary"
         size="small"

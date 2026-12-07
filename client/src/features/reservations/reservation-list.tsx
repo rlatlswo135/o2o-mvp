@@ -28,9 +28,11 @@ export type ReservationListProps = {
   actions: ReactNode;
   // 머리말과 표 사이의 조건 줄
   conditions: ReactNode;
-  // 수정·취소 시트가 열려 있는 예약. 행 버튼의 aria-expanded에 쓴다
+  // 결제 기록·수정·취소 시트가 열려 있는 예약. 행 버튼의 aria-expanded에 쓴다
+  recordingId: number | undefined;
   editingId: number | undefined;
   cancellingId: number | undefined;
+  onRecord: (reservation: Reservation, trigger: HTMLButtonElement) => void;
   onEdit: (reservation: Reservation, trigger: HTMLButtonElement) => void;
   onCancel: (reservation: Reservation, trigger: HTMLButtonElement) => void;
 };
@@ -40,8 +42,10 @@ export function ReservationList({
   includeCancelled,
   actions,
   conditions,
+  recordingId,
   editingId,
   cancellingId,
+  onRecord,
   onEdit,
   onCancel,
 }: ReservationListProps) {
@@ -80,8 +84,10 @@ export function ReservationList({
           <span {...stylex.props(styles.manage)}>
             <ReservationActions
               reservation={reservation}
+              recording={reservation.id === recordingId}
               editing={reservation.id === editingId}
               cancelling={reservation.id === cancellingId}
+              onRecord={onRecord}
               onEdit={onEdit}
               onCancel={onCancel}
             />
@@ -134,8 +140,10 @@ export function ReservationList({
           <ReservationItem
             reservation={reservation}
             showStaff={showStaff}
+            recording={reservation.id === recordingId}
             editing={reservation.id === editingId}
             cancelling={reservation.id === cancellingId}
+            onRecord={onRecord}
             onEdit={onEdit}
             onCancel={onCancel}
           />
