@@ -848,7 +848,8 @@ function prepareStoryCommit(root, state, result, text) {
   if (!exists(safe(root, '.git'))) return () => ({ commit_skipped: 'Not a Git repository.' });
   const git = storyGit(root), source = state.approved_source, completion = state.completion;
   const branch = git('branch', '--show-current').trim(), head = git('rev-parse', 'HEAD').trim();
-  check(branch && !['main', 'master'].includes(branch), 'Use a working branch for the local completion commit.');
+  // The completion commit lands on whatever branch the story ran on (main included), so a finished story leaves a clean tree.
+  check(branch, 'Detached HEAD: commit the completion manually.');
   const gitDir = git('rev-parse', '--absolute-git-dir').trim();
   const idle = () => check(!['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer'].some(name => exists(path.join(gitDir, name))) && !git('diff', '--cached', '--name-only', '-z'), 'Finish the active Git operation or clear staged changes before committing.');
   idle();
@@ -859,12 +860,15 @@ function prepareStoryCommit(root, state, result, text) {
   const changed = new Set(Object.values(diffManifest(approved, manifestFor(root, source.fingerprint))).flat());
   const files = uncommittedPaths(git).filter(file => changed.has(file)), dirty = new Set(source.dirty_paths);
   check(!files.some(file => dirty.has(file)), 'Story paths still contain pre-approval changes; commit manually.');
-  const paths = [...files, '.harness/active.json', path.posix.dirname(result)];
+  const index = '.harness/stories/index.md';
+  const paths = [...files, '.harness/active.json', path.posix.dirname(result), ...(exists(safe(root, index)) ? [index] : [])];
   const title = text.split('\n')[0].replace(/^#\s+/, '').replace(new RegExp(`^${state.story}\\s*[—–-]\\s*`), '').trim();
   return () => {
     check(git('branch', '--show-current').trim() === branch && git('rev-parse', 'HEAD').trim() === head, 'Git branch or HEAD changed during completion; commit manually.');
     idle();
     check(sourceFingerprint(root, format) === completion.baseline, 'Source changed during completion; commit manually.');
+    // Story cleanup removes its baselines; committed ones go out with the story instead of lingering as deletions.
+    paths.push(...git('ls-files', '--deleted', '-z', '--', '.harness/baselines').split('\0').filter(Boolean));
     try {
       git('add', '-A', '--', ...paths);
       git('commit', '--only', '-m', `chore(story): ${state.story} ${title}`, '--', ...paths);

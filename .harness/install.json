@@ -3,7 +3,7 @@
   "runtime": "node",
   "files": {
     ".harness/bin/c2h.mjs": "e9963e7bbf29c6b20a97d501588c991158c4f65a37d9e4932fcbd93662edaaea",
-    ".harness/bin/runtime.mjs": "73a8eb1781dec7a455249dc4ae56f63eed1c503acba4c31ad1d84987f34024d9",
+    ".harness/bin/runtime.mjs": "248855473c00c5291de2a5f26228b20e4a8fd0732494acd59a6e4ae4acc32e9f",
     ".harness/bin/runtime/store.mjs": "dc6e7243de7214c0a166074aa2002c5748531531d24c22b087be78833a0cb1c3",
     ".harness/bin/runtime/telemetry.mjs": "6c66c976104097c8cb52ff8ff5b0ed57a71dd1f491fa9abdd96225bed5488d8f",
     ".harness/bin/runtime/qa-env.mjs": "a7d0add01067a8614ffc33e008f306263e61ccfb375977757b9a79af2e180e2c",
@@ -20,7 +20,7 @@
     ".harness/bin/console-ui.mjs": "816c2b1ee6bf016e219efd7f305da6c003b7b67bd1f520d52ae639761caf6776",
     ".harness/bin/terminal.mjs": "50830e99f514d16e09625cf9cb706d0cac5d0cef203131c90a638e5ff16675b9",
     ".harness/bin/signals.mjs": "6dbf74ffe82af0e14cddc7843a50ad5e11680be0cec8ffa9c6397182ba2af56f",
-    ".harness/bin/claude-hook.mjs": "9dedf5dd40c94d1c171cbd0d9600c97b9abecd43abb32d8a004ea7f20230d6a5",
+    ".harness/bin/claude-hook.mjs": "588b9276349412fdb7008830ba927f0292c54cc94a19d3ed8d8104ab5c08873e",
     ".harness/bin/characters.mjs": "c9122d90f707f2b20c88aae1ea2897652dff4561cbd6f21ba10318f82cca8696",
     ".harness/bin/sprites.mjs": "56055338bcb431855e6003c23385ba784c70ddcfdb471e869be382b86de6fee3",
     ".harness/bin/usage.mjs": "5a3da88e7413ade47f01524f88907a70ff3188281fe73f80a1617a821c385cb8",
@@ -40,10 +40,10 @@
     ".harness/roles/qa.md": "7f3343567ba8ae060300c36c62b88b4fee2433131f58ce9a9d5de20806edb26a",
     ".harness/roles/refactor.md": "c4bce827873ab05af146f9c8455fcf5611308d3f06f36a116206a94093a6107a",
     ".harness/roles/designer-guide.md": "89ed1558ad166d52b87f0d45efbf7771fc0444c4e24000cb202e97dcccf664b2",
-    ".harness/FLOW.md": "235f47a7f937adecd1f144eda5b36fd7a5037da968292faf03972b1376ac9fd5",
+    ".harness/FLOW.md": "3acc012153226d9fdef64547faa5c7fab5c9ea9d124be9fef5312dd0264e9f09",
     ".harness/STORY.md": "4b2acab2f1eaf7213c52ea30291ed663243da74e95a01fbfeb890d487e2da226",
     ".harness/CLAUDE-ROLE.md": "b2e46c9498f8180c7e813218e67cf9858e733b441aa120addaf71fc1bef11094",
     ".harness/PI-EXECUTOR.md": "8700515f62296e31530839a3291a6842faf31fc02ffb1791022dd6fcb38b3330",
-    ".harness/.gitignore": "fea448711da4af30c1472495ec3c5d250068a391b0c8bbb60d0cfa2546af6240"
+    ".harness/.gitignore": "b2da2a60b9a52a570ba81117b3b86c093a7444dc54d14c8cda2339408053204a"
   }
 }

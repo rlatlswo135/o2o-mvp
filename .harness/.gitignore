@@ -14,5 +14,6 @@
 # 이 머신에 설치된 외부 스킬 기록(setup·skills 명령이 다시 만든다).
 /design-skills.json
 /web-skills.json
+/qa-skills.json
 # 독립 구조 자문·진행 중 수정만 보관. 관점 파일 refactor-prompt.md는 사용자 지침으로 커밋한다.
 /refactor/

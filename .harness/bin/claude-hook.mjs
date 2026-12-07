@@ -9,6 +9,8 @@ import * as runtime from './runtime.mjs';
 import { claudeUsage, recordUsage } from './usage.mjs';
 
 const TOOL = /^[A-Za-z0-9_.:-]{1,80}$/ , NATIVE = ['permission_prompt', 'elicitation_dialog'];
+// Claude's wording when the user (or the permission policy) refuses a tool call, as opposed to the call itself failing.
+const REFUSAL = /doesn't want to proceed|user rejected|requested permissions? to|haven't granted|permission to use .* (?:was|has been) denied|^denied$/im;
 const hostPid = () => Number(process.env.C2H_HOST_PID) || process.ppid;
 const sessionOwner = input => typeof input.session_id === 'string' ? `${process.env.C2H_SESSION ?? `pid:${hostPid()}`}:${createHash('sha256').update(input.session_id).digest('hex').slice(0, 16)}` : null;
 function assertSession(root, role, input) {
@@ -94,7 +96,11 @@ export async function recordEvent(root, role, event, input, at = Date.now()) {
   if (event === 'permission') return set('native', { tool });
   if (event === 'notify') return NATIVE.includes(input.notification_type) ? set('native') : input.notification_type === 'idle_prompt' ? set('idle') : null;
   if (event === 'tool-failure') {
-    holdWork(root, role, 'waiting_user', 'Tool permission or execution failed; explicit resume must recheck it.');
+    // PostToolUseFailure also fires for ordinary execution errors (a non-zero exit, an Edit that did not match), which
+    // the agent reads and works past on its own. Only a refused permission or an interrupt hands the scope to the user.
+    const error = [input.error, outputText(input.tool_response)].map(String).join('\n');
+    if (input.is_interrupt !== true && !REFUSAL.test(error)) return set('working', { tool });
+    holdWork(root, role, 'waiting_user', 'Tool permission was refused or interrupted; explicit resume must recheck it.');
     // "Chat about this" rejects the dialog with a request to clarify: a conversation, not a cancel.
     const question = firstQuestion(input.tool_input);
     if (tool === 'AskUserQuestion' && question && /clarify/i.test([input.error, outputText(input.tool_response)].map(String).join('\n'))) {
