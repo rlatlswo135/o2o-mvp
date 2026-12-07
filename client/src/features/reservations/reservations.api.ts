@@ -74,7 +74,8 @@ function selectReservations(
 type ListChange = { upsert: Reservation } | { remove: number } | null;
 
 // 늦게 온 이전 조회가 덮지 않게 취소한 뒤, 불러온 모든 날짜·취소 포함 목록에 결과를 반영하고 재조회한다.
-// 재조회에 실패한 목록이 있으면 false. 확인한 결과는 캐시에 이미 반영돼 있어 재조회가 실패해도 되돌리지 않는다
+// 화면에 쓰이는 목록 중 새로 받지 못한 것(실패·오프라인 보류)이 있으면 false.
+// 확인한 결과는 캐시에 이미 반영돼 있어 재조회가 실패해도 되돌리지 않는다
 async function refreshLists(queryClient: QueryClient, change: ListChange): Promise<boolean> {
   const filters = { queryKey: reservationQueries.lists() };
   await queryClient.cancelQueries(filters);
@@ -90,12 +91,18 @@ async function refreshLists(queryClient: QueryClient, change: ListChange): Promi
       });
     }
   }
+  // 위의 캐시 반영도 받은 시각을 바꾸므로 그 뒤부터 잰다
+  const startedAt = Date.now();
   await queryClient.invalidateQueries(filters);
   return queryClient
     .getQueryCache()
-    .findAll(filters)
-    .every((query) => query.state.status !== "error");
+    .findAll({ ...filters, type: "active" })
+    .every((query) => receivedSince(query.state, startedAt));
 }
+
+// 보류된 조회는 예전 캐시를 성공 상태로 둔 채 기다리지 않고 끝나므로 받은 시각으로 가린다
+const receivedSince = (state: { status: string; dataUpdatedAt: number }, startedAt: number) =>
+  state.status === "success" && state.dataUpdatedAt >= startedAt;
 
 // 서버가 확정한 거부의 사유. invalid_treatments·invalid는 형식 확인(400)에서 온다
 export type RejectionReason = ReservationRejection["reason"] | "invalid_treatments" | "invalid";
@@ -251,7 +258,8 @@ export async function recordPayment(
 export type CorrectPaymentResult =
   | { kind: "corrected"; reservation: Reservation }
   // 다른 곳에서 먼저 정정해 지금 금액이 기준 금액과 다름. 서버가 확인한 예약을 함께 준다
-  | { kind: "amount_changed"; reservation: Reservation }
+  // history: 함께 다시 불러온 이력(불러오지 못했으면 null). 409 뒤 다른 정정이 더 있었으면 이력이 더 최근이다
+  | { kind: "amount_changed"; reservation: Reservation; history: PaymentCorrection[] | null }
   // 완료되지 않은(미완료·취소) 예약
   | { kind: "not_completed"; refreshed: boolean }
   | { kind: "not_found"; refreshed: boolean }
@@ -265,9 +273,10 @@ async function refreshCorrections(
   id: number,
 ): Promise<PaymentCorrection[] | null> {
   const { queryKey } = reservationQueries.corrections(id);
+  const startedAt = Date.now();
   await queryClient.refetchQueries({ queryKey });
-  if (queryClient.getQueryState(queryKey)?.status !== "success") return null;
-  return queryClient.getQueryData(queryKey) ?? null;
+  const state = queryClient.getQueryState(queryKey);
+  return state && receivedSince(state, startedAt) ? (state.data ?? null) : null;
 }
 
 // 정정 후 목록·이력 반영. 정정은 더하는 값이라 자동으로 다시 보내지 않고, 결과를 모르면 목록·이력만 다시
@@ -298,11 +307,11 @@ export async function correctPayment(
         refreshed: await refreshLists(queryClient, { upsert: confirmed }),
       };
     }
-    await Promise.all([
+    const [, history] = await Promise.all([
       refreshLists(queryClient, { upsert: confirmed }),
       refreshCorrections(queryClient, id),
     ]);
-    return { kind: "amount_changed", reservation: confirmed };
+    return { kind: "amount_changed", reservation: confirmed, history };
   }
   if (isRejection(error)) return { kind: "rejected" };
   const [refreshed, history] = await Promise.all([

@@ -21,7 +21,7 @@ import {
 } from "@/shared/ui";
 import { colors, controls } from "@/shared/ui/theme.stylex.ts";
 
-import type { CorrectionFormInput } from "../reservations.schema.ts";
+import type { CorrectionFormInput, CorrectionFormValues } from "../reservations.schema.ts";
 
 import {
   correctPayment,
@@ -61,115 +61,132 @@ export function CorrectPaymentForm({ reservation, onFinish, onClose }: CorrectPa
   const [notice, setNotice] = useState<NoticeContent | null>(null);
   // 완료가 아니거나 없는 예약이면 더 정정할 수 없다
   const [stale, setStale] = useState(false);
-  // 서버가 확인한 지금 금액(열 때 받은 금액, 409의 금액). 이력을 받지 못했을 때만 기준으로 쓴다
-  const [confirmed, setConfirmed] = useState(reservation.payment.amount);
+  // 창을 연 시각. 그 전에 캐시에 있던 이력은 지금 금액·이력으로 쓰지 않는다
+  const [openedAt] = useState(() => Date.now());
+  // 마지막으로 확인한 지금 금액과 확인한 시각(열 때 받은 금액, 409·결과 불명 뒤 함께 다시 불러온 이력)
+  const [confirmed, setConfirmed] = useState(() => ({
+    amount: reservation.payment.amount,
+    at: openedAt,
+  }));
   // 다른 곳의 정정이 보이게 열 때마다 다시 불러온다
   const history = useQuery({
     ...reservationQueries.corrections(reservation.id),
     refetchOnMount: "always",
   });
-  // 금액은 정정으로만 바뀌므로 다시 불러온 이력의 마지막 정정 후 금액이 지금 금액이다(없으면 처음 기록한 금액).
-  // 화면 금액과 이력이 같은 조회 결과에서 나오게 한다. 다시 불러오는 동안은 확인한 금액을 쓴다
-  const current =
-    history.isSuccess && !history.isFetching
-      ? (history.data[0]?.amountAfter ?? reservation.payment.amount)
-      : confirmed;
+  // 금액은 정정으로만 바뀌므로 이력의 마지막 정정 후 금액이 지금 금액이다(없으면 처음 기록한 금액).
+  // 확인한 값보다 나중에 받은 이력만 따르고, 다시 불러오는 중·실패에도 더 오래된 값으로 돌아가지 않는다
+  const historyAmount =
+    history.data && history.dataUpdatedAt > confirmed.at ? amountOf(history.data) : null;
+  const current = historyAmount ?? confirmed.amount;
+  const historyFresh = history.data !== undefined && history.dataUpdatedAt >= openedAt;
   // 사용자가 보고 저장하기로 한 기준 금액. 그사이 지금 금액이 바뀌면 저장하지 않고 다시 확인시킨다
   const [seen, setSeen] = useState(reservation.payment.amount);
-  // 결과를 모르는 저장 시도. 입력을 바꾸지 않고 다시 저장하면 같은 시도로 보내 서버가 한 번만 반영한다
-  const unknownAttempt = useRef<{ id: string; key: string } | null>(null);
+  // 결과를 모르는 저장 요청. 입력을 바꾸지 않고 다시 저장하면 기준·증감액·사유·시도 id를 그대로 다시 보내
+  // 서버가 한 번만 반영한다. 창을 닫으면 사라진다
+  const pending = useRef<{ values: CorrectionFormValues; request: CorrectionRequest } | null>(null);
   // isPending은 다음 렌더에야 바뀌어 그 전에 들어온 연속 제출을 막지 못한다
   const inFlight = useRef(false);
   const { mutate, isPending: saving } = useMutation({
     mutationKey: reservationMutationKeys.correctPayment(),
-    mutationFn: (input: CorrectionFormInput & { expectedAmount: number; attemptId: string }) =>
-      correctPayment(queryClient, reservation.id, input),
+    mutationFn: (request: CorrectionRequest) =>
+      correctPayment(queryClient, reservation.id, request),
   });
 
-  const handleCorrect = (input: CorrectionFormInput) => {
-    if (inFlight.current) return;
-    if (current !== seen) {
-      setSeen(current);
-      setNotice(amountChanged(current));
-      return;
-    }
+  // 함께 다시 불러온 이력이 있으면 그 금액, 없으면 서버가 확인한 금액을 확인 값으로 둔다
+  const confirm = (fallback: number, reloaded: PaymentCorrection[] | null) => {
+    const amount = reloaded ? amountOf(reloaded) : fallback;
+    // 이미 받아 둔 이력보다 나중이 아니면 확인 값이 이력에 밀리지 않게 그 받은 시각으로 둔다
+    const { queryKey } = reservationQueries.corrections(reservation.id);
+    const receivedAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
+    setConfirmed({ amount, at: Math.max(openedAt, receivedAt) });
+    setSeen(amount);
+    return amount;
+  };
+
+  function amountOf(corrections: ReadonlyArray<PaymentCorrection>) {
+    return corrections[0]?.amountAfter ?? reservation.payment.amount;
+  }
+
+  const send = (request: CorrectionRequest, values: CorrectionFormValues, retry: boolean) => {
     inFlight.current = true;
+    pending.current = null;
     setNotice(null);
-    const before = current;
-    const key = `${input.delta}\n${input.reason}`;
-    const attemptId =
-      unknownAttempt.current?.key === key ? unknownAttempt.current.id : crypto.randomUUID();
-    unknownAttempt.current = null;
-    mutate(
-      { ...input, expectedAmount: before, attemptId },
-      {
-        onSettled: () => {
-          inFlight.current = false;
-        },
-        onSuccess: (result) => {
-          switch (result.kind) {
-            case "corrected":
-              onFinish();
-              toast.success({
-                title: "결제 금액을 정정했어요.",
-                description: `${reservation.customer.name} · ${formatWon(before)} → ${formatWon(before + input.delta)}`,
-              });
-              break;
-            case "amount_changed": {
-              // 입력은 남겨 확인한 금액으로 다시 저장할 수 있게 한다
-              const amount = result.reservation.payment?.amount ?? before;
-              setConfirmed(amount);
-              setSeen(amount);
-              setNotice(amountChanged(amount));
-              break;
-            }
-            case "not_completed":
-              setStale(true);
-              setNotice({
-                tone: "warning",
-                title: "정정할 수 없는 예약이에요.",
-                description: `완료된 예약만 정정할 수 있어요. ${listNote(result.refreshed)}`,
-              });
-              break;
-            case "not_found":
-              setStale(true);
-              setNotice({
-                tone: "warning",
-                title: "더 이상 없는 예약이에요.",
-                description: listNote(result.refreshed),
-              });
-              break;
-            case "rejected":
-              // 범위는 화면에서도 확인하므로 기준 금액 + 증감액이 서버 범위를 벗어난 경우다
-              flushSync(() =>
-                form.setFieldMeta("amount", (meta) => ({
-                  ...meta,
-                  errorMap: { ...meta.errorMap, onSubmit: correctionMessages.belowZero(before) },
-                })),
-              );
-              amountRef.current?.focus();
-              break;
-            case "unknown": {
-              unknownAttempt.current = { id: attemptId, key };
-              if (result.history) {
-                const amount = result.history[0]?.amountAfter ?? reservation.payment.amount;
-                setConfirmed(amount);
-                setSeen(amount);
-              }
-              const reloaded = result.refreshed && result.history !== null;
-              setNotice({
-                tone: "warning",
-                title: "정정됐는지 확인하지 못했어요.",
-                description: reloaded
-                  ? "목록과 이력을 다시 불러왔어요. 금액과 이력을 확인하고, 반영되지 않았으면 다시 저장해주세요. 같은 내용으로 다시 저장하면 한 번만 반영돼요."
-                  : "목록이나 이력을 다시 불러오지 못했어요. 이력에서 다시 시도로 확인하고, 반영되지 않았으면 다시 저장해주세요. 같은 내용으로 다시 저장하면 한 번만 반영돼요.",
-              });
-              break;
-            }
-          }
-        },
+    mutate(request, {
+      onSettled: () => {
+        inFlight.current = false;
       },
-    );
+      onSuccess: (result) => {
+        switch (result.kind) {
+          case "corrected": {
+            const amount = formatWon(result.reservation.payment?.amount ?? 0);
+            onFinish();
+            toast.success({
+              title: "결제 금액을 정정했어요.",
+              // 다시 보낸 시도는 앞서 반영됐을 수 있어 바뀐 폭 대신 확인한 지금 금액만 알린다
+              description: retry
+                ? `${reservation.customer.name} · 지금 ${amount}`
+                : `${reservation.customer.name} · ${formatWon(request.expectedAmount)} → ${amount}`,
+            });
+            break;
+          }
+          case "amount_changed":
+            // 입력은 남겨 확인한 금액으로 다시 저장할 수 있게 한다
+            setNotice(
+              amountChanged(
+                confirm(
+                  result.reservation.payment?.amount ?? request.expectedAmount,
+                  result.history,
+                ),
+              ),
+            );
+            break;
+          case "not_completed":
+            setStale(true);
+            setNotice({
+              tone: "warning",
+              title: "정정할 수 없는 예약이에요.",
+              description: `완료된 예약만 정정할 수 있어요. ${listNote(result.refreshed)}`,
+            });
+            break;
+          case "not_found":
+            setStale(true);
+            setNotice({
+              tone: "warning",
+              title: "더 이상 없는 예약이에요.",
+              description: listNote(result.refreshed),
+            });
+            break;
+          case "rejected":
+            // 범위는 화면에서도 확인하므로 기준 금액 + 증감액이 서버 범위를 벗어난 경우다
+            flushSync(() =>
+              form.setFieldMeta("amount", (meta) => ({
+                ...meta,
+                errorMap: {
+                  ...meta.errorMap,
+                  onSubmit: correctionMessages.belowZero(request.expectedAmount),
+                },
+              })),
+            );
+            amountRef.current?.focus();
+            break;
+          case "unknown": {
+            pending.current = { values, request };
+            if (result.history) confirm(request.expectedAmount, result.history);
+            const reloaded = result.refreshed && result.history !== null;
+            setNotice({
+              tone: "warning",
+              title: "정정됐는지 확인하지 못했어요.",
+              description: `${
+                reloaded
+                  ? "목록과 이력을 다시 불러왔어요. 금액과 이력을 확인하고, 반영되지 않았으면 다시 저장해주세요."
+                  : "목록이나 이력을 다시 불러오지 못했어요. 이력에서 다시 시도로 확인하고, 반영되지 않았으면 다시 저장해주세요."
+              } 입력을 그대로 두고 다시 저장하면 한 번만 반영돼요. 창을 닫으면 새 정정으로 저장되니 이력을 먼저 확인해주세요.`,
+            });
+            break;
+          }
+        }
+      },
+    });
   };
 
   const schema = correctionInputSchema(current);
@@ -177,7 +194,12 @@ export function CorrectPaymentForm({ reservation, onFinish, onClose }: CorrectPa
     defaultValues: { direction: "", amount: "", reason: "" },
     validators: { onSubmit: schema },
     // 확인 결과는 다듬은 값을 돌려주지 않아 다시 parse한다
-    onSubmit: ({ value }) => handleCorrect(schema.parse(value)),
+    onSubmit: ({ value }) =>
+      send(
+        { ...schema.parse(value), expectedAmount: current, attemptId: crypto.randomUUID() },
+        value,
+        false,
+      ),
     onSubmitInvalid: ({ formApi }) => {
       if (formApi.getFieldMeta("amount")?.errors.length) {
         // 방향을 안 골랐으면 방향부터 고르게 한다
@@ -202,7 +224,19 @@ export function CorrectPaymentForm({ reservation, onFinish, onClose }: CorrectPa
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving || stale) return;
+    if (saving || stale || inFlight.current) return;
+    // 결과를 모르는 요청을 입력 그대로 다시 저장하면 지금 금액으로 다시 확인하지 않고 처음 요청을 보낸다
+    const retry = pending.current;
+    if (retry && sameValues(retry.values, values)) {
+      send(retry.request, retry.values, true);
+      return;
+    }
+    // 기준 금액이 바뀌었으면 입력 확인보다 먼저 알린다. 바뀐 금액으로 입력을 다시 확인하게 한다
+    if (current !== seen) {
+      setSeen(current);
+      setNotice(amountChanged(current));
+      return;
+    }
     void form.handleSubmit();
   };
 
@@ -325,7 +359,13 @@ export function CorrectPaymentForm({ reservation, onFinish, onClose }: CorrectPa
           </form.Field>
 
           <CorrectionHistory
-            history={history}
+            // 창을 연 뒤 받은 이력만 보인다. 다시 불러오다 실패하면 예전 목록 대신 실패를 알린다
+            history={{
+              isPending: history.isFetching && !historyFresh,
+              isError: history.isError || (!historyFresh && !history.isFetching),
+              data: historyFresh ? history.data : undefined,
+              refetch: history.refetch,
+            }}
             current={current}
             method={method}
             completedAt={
@@ -434,6 +474,11 @@ function CorrectionHistory({
     </section>
   );
 }
+
+type CorrectionRequest = CorrectionFormInput & { expectedAmount: number; attemptId: string };
+
+const sameValues = (a: CorrectionFormValues, b: CorrectionFormValues) =>
+  a.direction === b.direction && a.amount === b.amount && a.reason === b.reason;
 
 const errorId = (id: number) => `correct-payment-${id}-error`;
 
