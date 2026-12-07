@@ -4,6 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 
 import { breakpoints } from "../breakpoints.stylex.js";
 import { joinIds, useFieldControl } from "../field/field.js";
+import { controlStyles } from "../internal/control-styles.js";
 import { colors, controls } from "../theme.stylex.js";
 
 export type InputProps = Omit<ComponentPropsWithRef<"input">, "className" | "style" | "size"> & {
@@ -36,8 +37,8 @@ export function Input({
       {...stylex.props(
         styles.base,
         size === "button" && styles.button,
-        isInvalid && styles.invalid,
-        disabled && styles.disabled,
+        isInvalid && controlStyles.invalid,
+        disabled && controlStyles.disabled,
       )}
     />
   );
@@ -80,16 +81,5 @@ const styles = stylex.create({
       default: "13px",
       [breakpoints.compact]: controls.fontSize,
     },
-  },
-  // 색만이 아니라 두께로도 구분한다(1px 경계 + 안쪽 1px)
-  invalid: {
-    borderColor: colors.danger,
-    boxShadow: `inset 0 0 0 1px ${colors.danger}`,
-  },
-  disabled: {
-    borderColor: colors.disabledSurface,
-    backgroundColor: colors.disabledSurface,
-    color: colors.disabledText,
-    cursor: "not-allowed",
   },
 });
