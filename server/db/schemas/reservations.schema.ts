@@ -29,12 +29,32 @@ export const reservations = pgTable(
     // 처음 취소한 시각·사유. 한 번 채우면 덮어쓰지 않는다
     cancelledAt: timestamp({ withTimezone: true }),
     cancelReason: text(),
+    // 결제를 기록한 시각(= 완료 시각)·지금 결제 금액(정정을 반영한 값)·수단. 셋은 함께 채운다
+    completedAt: timestamp({ withTimezone: true }),
+    paymentAmount: bigint({ mode: 'number' }),
+    paymentMethod: text(),
   },
   (table) => [
     check('reservations_end_after_start', sql`${table.endAt} > ${table.startAt}`),
     check(
       'reservations_reason_only_when_cancelled',
       sql`${table.cancelReason} is null or ${table.cancelledAt} is not null`,
+    ),
+    check(
+      'reservations_payment_with_completion',
+      sql`(${table.completedAt} is null and ${table.paymentAmount} is null and ${table.paymentMethod} is null) or (${table.completedAt} is not null and ${table.paymentAmount} is not null and ${table.paymentMethod} is not null)`,
+    ),
+    check(
+      'reservations_completed_or_cancelled',
+      sql`${table.completedAt} is null or ${table.cancelledAt} is null`,
+    ),
+    check(
+      'reservations_payment_amount_range',
+      sql`${table.paymentAmount} between 0 and 9007199254740991`,
+    ),
+    check(
+      'reservations_payment_method',
+      sql`${table.paymentMethod} in ('cash', 'card', 'transfer')`,
     ),
     // 날짜별 조회: 한국 시간 그날 0시 이상 다음 날 0시 미만에 시작한 예약을 시작 시각·id 순으로
     index('reservations_start_at_id_idx').on(table.startAt, table.id),

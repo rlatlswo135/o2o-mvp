@@ -29,6 +29,15 @@ export const reservationTreatmentSchema = z.object({
   duration: z.number().int().positive(),
 });
 
+// 서비스 밖에서 받은 결제의 수단
+export const paymentMethodSchema = z.enum(["cash", "card", "transfer"]);
+
+// 금액은 정정을 반영한 지금 금액이다. 원 단위 안전 정수
+export const reservationPaymentSchema = z.object({
+  amount: z.number().int().nonnegative(),
+  method: paymentMethodSchema,
+});
+
 export const reservationSchema = z.object({
   id: z.number().int().positive(),
   customer: reservationCustomerSchema,
@@ -40,6 +49,9 @@ export const reservationSchema = z.object({
   // 취소하면 원래 내용은 그대로 두고 처음 취소한 시각·사유만 채운다
   cancelledAt: z.number().int().nullable(),
   cancelReason: z.string().nullable(),
+  // 결제를 기록하면 완료된다. 완료 시각과 결제는 함께 채워지고 취소된 예약에는 없다
+  completedAt: z.number().int().nullable(),
+  payment: reservationPaymentSchema.nullable(),
 });
 
 export const reservationListQuerySchema = z.object({
@@ -101,6 +113,8 @@ export type Reservation = z.output<typeof reservationSchema>;
 export type ReservationCustomer = z.output<typeof reservationCustomerSchema>;
 export type ReservationStaff = z.output<typeof reservationStaffSchema>;
 export type ReservationTreatment = z.output<typeof reservationTreatmentSchema>;
+export type ReservationPayment = z.output<typeof reservationPaymentSchema>;
+export type PaymentMethod = z.output<typeof paymentMethodSchema>;
 export type ReservationListQuery = z.input<typeof reservationListQuerySchema>;
 export type ReservationInput = z.output<typeof reservationInputSchema>;
 export type ReservationUpdateInput = z.output<typeof reservationUpdateInputSchema>;

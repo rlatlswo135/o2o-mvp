@@ -1,5 +1,7 @@
 import type { reservations, reservationTreatments } from '@db/schemas/reservations.schema.js';
-import type { Reservation, ReservationTreatment } from '@o2o/shared/contracts';
+import type { Reservation, ReservationPayment, ReservationTreatment } from '@o2o/shared/contracts';
+
+import { paymentMethodSchema } from '@o2o/shared/contracts';
 
 import type { ReservationDraft } from './reservations.repository.js';
 
@@ -33,7 +35,15 @@ export function toReservation(
     endAt: row.endAt.getTime(),
     cancelledAt: row.cancelledAt?.getTime() ?? null,
     cancelReason: row.cancelReason,
+    completedAt: row.completedAt?.getTime() ?? null,
+    payment: toPayment(row),
   };
+}
+
+// 세 열은 DB 제약으로 함께 채워진다. 수단 값도 제약이 계약의 세 값으로 막는다
+function toPayment({ paymentAmount, paymentMethod }: ReservationRow): ReservationPayment | null {
+  if (paymentAmount === null || paymentMethod === null) return null;
+  return { amount: paymentAmount, method: paymentMethodSchema.parse(paymentMethod) };
 }
 
 /** 조인 행을 예약별로 묶고, 조회 순서와 각 예약의 시술 순서를 유지한다. */
