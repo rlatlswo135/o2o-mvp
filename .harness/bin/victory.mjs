@@ -190,7 +190,7 @@ function checkLines(G, P, x, y, t0) {
     const dots = Math.max(max, rounds);
     lines.push([['⚔ 리뷰 ', DIM], ...Array.from({ length: dots }, (_, k) => [k < rounds ? '●' : '○', k < rounds ? ROLE_COLOR.reviewer : LINE]), [` ${rounds}/${max}라운드`, FGT]]);
   }
-  if (qa) lines.push([['✔ QA   ', DIM], [' PASS ', '#FFFFFF', OK_BG, true], [' 계약 통과', FGT]]);
+  if (qa) lines.push([['✔ QA   ', DIM], [' PASS ', '#FFFFFF', OK_BG, true], [' 브라우저 검증', FGT]]);
   lines.push(P.settled ? [['✎ 기록 ', DIM], ['result.md 확정', OK, null, true]] : [['✎ 기록 ', DIM], [`정리 중 ${SPIN[Math.floor(tau * 10) % 10]}`, mix(ROLE_COLOR.planner, BG, 0.2)]]);
   lines.forEach((parts, i) => {
     const a = tau - t0 - i * 0.35; if (a < 0) return;

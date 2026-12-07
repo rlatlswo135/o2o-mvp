@@ -124,6 +124,17 @@ export function reviveTracker({ screen, type, delay = 20000, limit = 3, now = ()
   };
 }
 
+// Roles whose context a finished story drops (the console restarts them once the user closes the complete screen). The
+// planner keeps its conversation: it has just proposed the next story and waits for the answer. A role that is not idle,
+// holds unfinished work, messages or a discussion, or (Claude) has an unsent draft in its input box is left alone.
+export const KEEP_CONTEXT = ['planner'];
+export function freshRoles(rows, screen) {
+  return rows.filter(({ role, agent, live, presence, work, inbox, discussion }) => {
+    if (KEEP_CONTEXT.includes(role) || !live || presence?.state !== 'idle' || work || inbox || discussion) return false;
+    try { return agent !== 'claude' || promptEmpty(screen(role)); } catch { return false; }
+  }).map(row => row.role);
+}
+
 export function quietTracker({ capture, window = 30000, interval = 2000, now = () => Date.now() }) {
   const seen = new Map();
   return rows => {

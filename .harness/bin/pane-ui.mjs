@@ -1,5 +1,5 @@
 import { emitKeypressEvents, cursorTo, moveCursor, clearScreenDown } from 'node:readline';
-import { DEFAULT_LAYOUT, DEFAULT_TEAM, MODEL_CHOICES, EFFORT_CHOICES, ROLES, AGENTS, defaultAgent, validateLayout, agentInstalled } from './layout.mjs';
+import { DEFAULT_LAYOUT, DEFAULT_TEAM, MODEL_CHOICES, EFFORT_CHOICES, ROLES, AGENTS, defaultAgent, defaultRoleModel, validateLayout, agentInstalled } from './layout.mjs';
 
 const cancelled = () => Object.assign(new Error('설정을 취소했습니다. 변경한 파일은 없습니다.'), { code: 'ABORT_ERR' });
 function fit(text, columns) { let width = 0, result = ''; for (const char of text) { width += char.codePointAt(0) > 127 ? 2 : 1; if (width > columns - 1) break; result += char; } return result; }
@@ -14,7 +14,7 @@ export async function selectRoles({ input = process.stdin, output = process.stdo
   const agents = Object.fromEntries(ROLES.map(role => [role, start.agents[role] ?? defaultAgent(role)]));
   const available = Object.fromEntries(AGENTS.map(agent => [agent, installed(agent)]));
   // Each role remembers a model and effort per CLI, so switching the agent back and forth does not lose a choice.
-  const usual = (role, agent) => agent === defaultAgent(role) ? { model: DEFAULT_TEAM[role].model, effort: DEFAULT_TEAM[role].effort } : {};
+  const usual = (role, agent) => ({ ...defaultRoleModel(role, agent) });
   const picks = Object.fromEntries(ROLES.map(role => [role, Object.fromEntries(AGENTS.map(agent => [agent, { ...(agent === agents[role] && models[role] ? models[role] : usual(role, agent)) }]))]));
   // The values ←/→ walks through: the CLI's own setting first, then the offered ones, then a saved value outside the list.
   const choices = (role, column) => {

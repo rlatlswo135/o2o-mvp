@@ -10,22 +10,24 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { PLAN_REVIEW_BRIEF } from './workflow.mjs';
+import { PLAN_REVIEW_BRIEF, mergePlanAndAuto } from './workflow.mjs';
 import { roleModel } from './layout.mjs';
+import {
+  REQUEST_ID, MAX_FEEDBACK_ROUNDS, hashFile as hash, storyId, storyFile, resultDraft,
+  planningFeedback, draftFiles, refactorDrafts, feedbackRounds,
+} from './role-tools.mjs';
 
-const STORY_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, SHA = /^[a-f0-9]{64}$/, REQUEST_ID = /^\d{8}T\d{12}Z-[a-f0-9]{12}$/;
-const MAX_FEEDBACK_ROUNDS = 3;
 const CHAT_DESIGN = 'Chat about this — 취향·참고 화면부터 논의';
 const HOW = 'AskUserQuestion으로 options를 순서·문구 그대로 단일 선택으로 묻는다(텍스트 질문 금지). 고른 라벨을 choice로, 이 token을 token으로 넣어 같은 툴을 다시 호출한다. 답이 없거나 닫히면 승인이 아니다. 보기 대신 질문·의견을 적었으면 본문으로 답하고 사용자가 정할 때까지 다시 묻지 않는다(FLOW 선택창 중 대화).';
 
 const cli = (root, ...args) => JSON.parse(execFileSync(process.execPath, [path.join(root, '.harness/bin/c2h.mjs'), ...args],
   { cwd: root, encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024 }));
-const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const fingerprint = value => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32);
 const done = (action, text) => ({ action, text });
+const AUTO_ROUNDS_DONE = "자동 진행: 플래너 왕복이 3회를 넘었다. 사용자에게 묻지 않는다. 남은 요구 질문을 design.md '남은 결정'에 '자동 진행으로 넘김: 질문 / 설계에서 택한 기본값'으로 적고, needsPlanning=false로 c2h_design_next를 다시 호출해 실행자에게 넘긴다.";
 const choose = (title, options, token, extra = {}) => ({ action: 'choose', title, options, token, how: HOW, ...extra });
 // Only a choice the user has to make comes back to the model; anything the hook did on its own is a notice.
-const outcome = result => ({ notice: result.text, ...(['discuss', 'refine', 'finalized'].includes(result.action) ? { block: result.text } : {}) });
+const outcome = result => ({ notice: result.text, ...(['discuss', 'refine', 'finalized', 'auto_handoff'].includes(result.action) ? { block: result.text } : {}) });
 
 function asRole(root, ...roles) {
   const role = process.env.C2H_ROLE;
@@ -33,14 +35,6 @@ function asRole(root, ...roles) {
   if (process.env.C2H_PROJECT && fs.realpathSync(process.env.C2H_PROJECT) !== root) throw new Error('c2h project mismatch.');
   return role;
 }
-const storyId = value => { if (typeof value !== 'string' || !STORY_ID.test(value)) throw new Error('Invalid story ID. Pass only the ID, e.g. S001.'); return value; };
-function storyFile(root, story) {
-  const file = path.join(root, '.harness/stories', storyId(story), 'story.md');
-  if (fs.realpathSync(file) !== file) throw new Error('Symlinked story not allowed.');
-  return file;
-}
-// Fixed path: compaction deletes story.md, so this must not go through storyFile.
-const resultDraft = story => `.harness/stories/${story}/records/result-draft.md`;
 
 // ---- Run state: what the extension keeps in memory between before_agent_start and agent_before_settle. ----
 const liveFile = (root, role, name) => path.join(root, '.harness/live', `${role}-${name}.json`);
@@ -53,52 +47,6 @@ function writeJson(file, value) {
 const readRun = (root, role) => readJson(liveFile(root, role, 'run'), {});
 const mark = (root, role, patch) => writeJson(liveFile(root, role, 'run'), { ...readRun(root, role), ...patch });
 
-// ---- Typed role messages (JSON inside a plain message). ----
-function typed(message, sender, target, type) {
-  if (message?.kind !== 'message' || message.sender !== sender || target && message.target !== target) return;
-  let data; try { data = JSON.parse(message.message ?? ''); } catch { return; }
-  return data?.type === type ? data : undefined;
-}
-function pinned(data, keys, label) {
-  if (keys.some(key => typeof data[key] !== 'string' || !SHA.test(data[key]))) throw new Error(label);
-  return data;
-}
-const planningFeedback = message => { const data = typed(message, 'designer', 'planner', 'c2h_plan_feedback'); return data && pinned(data, ['story_hash'], 'Invalid planning feedback scope.'); };
-
-const reportPattern = role => new RegExp(`^${role === 'reviewer' ? 'review' : role === 'designer' ? 'design-review' : role === 'refactor' ? 'refactor' : 'qa'}-[1-9][0-9]*\\.md$`);
-function draftFiles(root, story, role) {
-  const folder = path.dirname(storyFile(root, story));
-  return Object.fromEntries([folder, path.join(folder, 'records')].filter(dir => fs.existsSync(dir)).flatMap(dir =>
-    fs.readdirSync(dir).filter(name => reportPattern(role).test(name)).map(name => {
-      const file = path.join(dir, name);
-      if (fs.realpathSync(file) !== file || !fs.lstatSync(file).isFile()) throw new Error('Invalid report draft path.');
-      return [path.relative(root, file), hash(file)];
-    })));
-}
-// Review drafts of the active independent refactor (its folder holds proposal, report and review-N.md).
-function refactorDrafts(root, task) {
-  if (typeof task !== 'string' || !REQUEST_ID.test(task)) throw new Error('Invalid refactor task ID.');
-  const dir = path.join(root, '.harness/refactor', task);
-  if (!fs.existsSync(dir)) return {};
-  return Object.fromEntries(fs.readdirSync(dir).filter(name => reportPattern('reviewer').test(name)).map(name => {
-    const file = path.join(dir, name);
-    if (fs.realpathSync(file) !== file || !fs.lstatSync(file).isFile()) throw new Error('Invalid report draft path.');
-    return [path.relative(root, file), hash(file)];
-  }));
-}
-// Designer → planner requirement rounds for one story; past the limit the designer asks the user instead of looping.
-function feedbackRounds(root, story) {
-  let rounds = 0;
-  for (const folder of ['.harness/inbox/planner', '.harness/inbox/planner/processed']) {
-    const dir = path.join(root, folder);
-    if (!fs.existsSync(dir)) continue;
-    for (const name of fs.readdirSync(dir)) {
-      if (!/^\d{8}T\d{12}Z-[a-f0-9]{12}\.json$/.test(name)) continue;
-      try { const message = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')); if (message.story === story && planningFeedback(message)) rounds++; } catch { /* unreadable records are not rounds */ }
-    }
-  }
-  return rounds;
-}
 function planningScope(root, story, role) {
   const state = cli(root, 'resume', role);
   if (state.busy || state.action === 'blocked' || state.phase !== 'planning' || state.checkpoint?.story && state.checkpoint.story !== story)
@@ -109,7 +57,8 @@ function planningScope(root, story, role) {
 // ---- Plan review: one independent read-only look at the draft before the user is asked to approve it. ----
 // The Pi extension runs its own reviewer agent. A Claude planner starts one read-only subagent on the same brief and
 // records what it returned; the record holds only for the exact draft, design and team it was written for.
-const planReviewFile = root => liveFile(root, 'planner', 'plan-review');
+const planReviewFile = (root, story) => path.join(path.dirname(storyFile(root, story)), 'records', 'plan-review.json');
+const legacyPlanReviewFile = root => liveFile(root, 'planner', 'plan-review');
 const PLAN_REVIEW_BRIEF_FILE = '.harness/live/planner-plan-review-brief.md';
 const REVIEW_NEXT = '검토는 조언이며 구현 승인이 아니다. 지적을 story.md에 반영하고, 사용자만 정할 결정은 묻는다. 초안·디자인이 바뀌면 c2h_plan_review(story)로 다시 검토한다. 현재 초안 검토가 끝나면 c2h_plan_review(story, response="지적별 반영·보류 이유와 남은 위험")를 호출하고, 그 뒤 범위·남은 위험을 설명하고 c2h_plan_next를 호출한다. 새 요구나 범위 확대를 검토자 제안만으로 추가하지 않는다.';
 function planReviewScope(root, story) {
@@ -119,7 +68,7 @@ function planReviewScope(root, story) {
   return JSON.stringify({ revision, design: cli(root, 'design-status', story).ready, roles: team.selected ?? team.roles });
 }
 function savedPlanReview(root, story, scope) {
-  const saved = readJson(planReviewFile(root), null);
+  const saved = readJson(planReviewFile(root, story), null) ?? readJson(legacyPlanReviewFile(root), null);
   return saved?.story === story && saved.scope === scope && typeof saved.report === 'string' && saved.report.trim() ? saved : undefined;
 }
 function planReview(root, args) {
@@ -127,7 +76,7 @@ function planReview(root, args) {
   if (args.response !== undefined) {
     if (!saved) throw new Error('Current draft has no plan review; call c2h_plan_review without response first.');
     if (typeof args.response !== 'string' || !args.response.trim() || args.response.length > 4000) throw new Error('Record a nonempty review response of at most 4000 characters.');
-    writeJson(planReviewFile(root), { ...saved, response: args.response.trim() });
+    writeJson(planReviewFile(root, story), { ...saved, response: args.response.trim() });
     return done('plan_review_resolved', '계획 검토 대응 기록. 승인 아님. 검토 반영 결과·범위·남은 위험을 설명하고 c2h_plan_next로 사용자 승인을 받는다.');
   }
   if (saved) return done('plan_review', `${saved.report}\n\n${REVIEW_NEXT}`);
@@ -140,7 +89,7 @@ function planReview(root, args) {
   }
   if (args.token !== token) throw new Error('Planning scope changed during review; review the current draft again.');
   if (typeof args.report !== 'string' || !args.report.trim() || args.report.length > 16000) throw new Error('Plan review returned empty or oversized findings; retry.');
-  writeJson(planReviewFile(root), { story, scope, report: args.report.trim() });
+  writeJson(planReviewFile(root, story), { story, scope, report: args.report.trim() });
   return done('plan_review', `${args.report.trim()}\n\n${REVIEW_NEXT}`);
 }
 
@@ -162,22 +111,29 @@ function planNext(root, args) {
   mark(root, 'planner', { planSelectionShown: true });
   // The token stands in for the extension's "changed while choosing" checks: any change to what the choice rests on voids it.
   const token = fingerprint({ before, current, designState, roles, selectedRoles });
-  if (args.choice === undefined) return choose(title, choices.map(choice => choice.label), token);
+  // Unified 1-step menu: normal handoff options + auto-mode recommended handoff in a single prompt.
+  const autoOptions = cli(root, 'auto-options', story);
+  const menu = mergePlanAndAuto({ title, choices }, autoOptions);
+  const selectedLabel = args.choice ?? args.mode;
+  if (selectedLabel === undefined) return choose(menu.title, menu.choices.map(item => item.label), token);
   if (args.token !== token) throw new Error('Planning state changed while choosing; show the new scope and ask again.');
-  const choice = choices.find(item => item.label === args.choice);
+  const choice = menu.choices.find(item => item.label === selectedLabel);
   if (!choice) throw new Error('Unknown choice; pass the option text exactly.');
+  const isAuto = Boolean(choice.auto), endReview = menu.review;
   if (JSON.stringify(cli(root, 'design-status', story)) !== JSON.stringify(designState)) throw new Error('Design changed while choosing; ask again.');
   if (!choice.target) return done(choice.action, choice.action === 'refine' ? '사용자와 스토리를 검토·보강한다. 구현 승인 아님. 보강한 범위를 보여 준 뒤 c2h_plan_next를 다시 호출해 선택을 연다.' : '사용자와 이 계획을 논의한다. 구현 승인 아님. 논의 후 c2h_plan_next를 다시 호출해 선택을 연다.');
+  cli(root, 'auto', story, ...(isAuto ? ['--roles', endReview.join(',') || 'none'] : ['--off']));
+  const autoNote = isAuto ? ` 자동 진행: 추천대로 ${choice.target === 'designer' ? '디자이너' : '실행자'}에게 넘겼고 완료 직전까지 묻지 않고 진행한다. 끝 검토: ${endReview.join(', ') || '없음'}.` : '';
   if (choice.action === 'design') {
     const sent = cli(root, 'send', '--from', 'planner', '--to', 'designer', '--story', story,
       '--message', JSON.stringify({ type: 'c2h_design_request', story_hash: before,
         message: `.harness/stories/${story}/story.md 범위의 화면·상호작용 설계 요청. 사용자와 방향만 고른 뒤 design.md·preview.html 한 벌을 만든다. 요구 변경은 플래너와 자동으로 주고받고, 확정된 설계는 이 스토리 범위 그대로 실행자에게 자동 인계된다. 소스·story.md·checkpoint 변경 금지.` }));
-    return done('design', `설계 요청 저장: ${sent.id}. 디자이너가 사용자와 방향을 고른 뒤 설계·미리보기를 만든다. 이후 플래너 재검토와 실행자 인계는 자동이며, 이 선택이 확정 설계의 구현 승인이다.`);
+    return done('design', `설계 요청 저장: ${sent.id}. 디자이너가 사용자와 방향을 고른 뒤 설계·미리보기를 만든다. 이후 플래너 재검토와 실행자 인계는 자동이며, 이 선택이 확정 설계의 구현 승인이다.${autoNote}`);
   }
   const designArgs = acceptedDesign ? ['--design', acceptedDesign.design.file, '--preview', acceptedDesign.design.preview,
     '--design-hash', acceptedDesign.design.hash, '--preview-hash', acceptedDesign.design.preview_hash] : [];
   const sent = cli(root, 'handoff', story, '--approved', '--story-hash', before, ...designArgs);
-  return done('handoff', `승인된 스토리 인계 저장: ${sent.id}. 수신·착수는 실행자의 ack/체크포인트로 확인한다. 저장만으로 구현 완료나 수신을 주장하지 않는다.`);
+  return done('handoff', `승인된 스토리 인계 저장: ${sent.id}. 수신·착수는 실행자의 ack/체크포인트로 확인한다. 저장만으로 구현 완료나 수신을 주장하지 않는다.${autoNote}`);
 }
 
 // Completion is already recorded by the executor's automatic flow; this only seals the human summary into result.md.
@@ -190,7 +146,8 @@ function storyNext(root, args) {
   const file = path.resolve(root, summary);
   if (file !== path.join(root, resultDraft(story)) || fs.realpathSync(file) !== file) throw new Error('Save the completion summary as records/result-draft.md in this story.');
   const completed = cli(root, 'compact-story', story, '--summary', summary, '--summary-hash', hash(file), '--approved');
-  return done('finalized', `완료 결과 확정: ${completed.result}. 나머지 스토리 파일은 정리됐다. 사용자에게 이 경로와 한 일을 짧게 알린다. .harness/stories/index.md에 예정 스토리가 남아 있으면 의존성이 풀린 다음 것 하나를 한 줄로 제안하고 답을 기다린다. 사용자가 정하기 전에는 계획을 시작하지 않는다. planning_request ${state.message.id}는 다음 스토리의 planning checkpoint 저장 후 ack한다.`);
+  const delivery = completed.commit ? `로컬 커밋: ${completed.commit}. 푸시하지 않았다.` : `로컬 커밋 없음: ${completed.commit_skipped ?? '이미 확정된 결과'}.`;
+  return done('finalized', `완료 결과 확정: ${completed.result}. 나머지 스토리 파일은 정리됐다. ${delivery} 사용자에게 이 경로와 한 일, 커밋 결과를 짧게 알린다. .harness/stories/index.md에 예정 스토리가 남아 있으면 의존성이 풀린 다음 것 하나를 한 줄로 제안하고 답을 기다린다. 사용자가 정하기 전에는 계획을 시작하지 않는다. planning_request ${state.message.id}는 다음 스토리의 planning checkpoint 저장 후 ack한다.`);
 }
 
 function designDirection(root, args) {
@@ -245,7 +202,7 @@ function designNext(root, args, { auto = false } = {}) {
   const needsPlanning = args.needsPlanning === true || ready.needs_planning === true;
   const team = cli(root, 'roles', story), roles = team.roles, selectedRoles = team.selected ?? roles;
   const rounds = feedbackRounds(root, story);
-  const refactor = cli(root, 'resume', 'designer').refactor ?? null;
+  const resumed = cli(root, 'resume', 'designer'), refactor = resumed.refactor ?? null;
   const planning = () => {
     const sent = cli(root, 'send', '--from', 'designer', '--to', 'planner', '--story', story, '--message', JSON.stringify({ type: 'c2h_plan_feedback', story_hash: revision, design: ready.design,
       message: "design.md의 '남은 결정'에 적힌 요구사항·범위 질문을 검토해 story.md에 반영한다. 사용자 결정이 필요한 것만 사용자에게 묻는다. 구현 승인 아님." }));
@@ -258,6 +215,8 @@ function designNext(root, args, { auto = false } = {}) {
   };
   if (needsPlanning && roles.includes('planner') && rounds < MAX_FEEDBACK_ROUNDS) return planning();
   if (!needsPlanning && roles.includes('executor') && !refactor) return handoff();
+  // On auto the round limit asks nobody: the open questions go into the design and the design goes to the executor.
+  if (needsPlanning && resumed.auto_mode && roles.includes('planner') && roles.includes('executor') && !refactor) return done('auto_handoff', AUTO_ROUNDS_DONE);
   if (auto) return null;
   const reason = needsPlanning ? (roles.includes('planner') ? `플래너 재검토 ${rounds}회 반복 — 직접 결정 필요` : '플래너 미실행') : refactor ? `독립 리팩터링 ${refactor.id} 진행 중 — 끝난 뒤 실행자 인계` : '실행자 미실행';
   const choices = [
@@ -338,7 +297,7 @@ function coldRead(root, args) {
 }
 function verifyWorkspace(root, args) {
   const workspace = cli(root, 'verification-workspace', String(args.requestId));
-  return done('prepared', `검증 제품: ${workspace.product}. C2H_SUBJECT를 이 경로로 지정한다. QA 전용 복사본에서 허용된 build/start와 story.md 완료 조건의 브라우저 시나리오를 실행한다. ${workspace.limitation}`);
+  return done('prepared', `검증 제품: ${workspace.product}. C2H_SUBJECT를 이 경로로 지정한다. QA 전용 복사본에서 허용된 build/start와 story.md 완료 조건의 실제 제품 시나리오(브라우저·데스크톱/Tauri·API·CLI)를 실행한다. ${workspace.limitation}`);
 }
 
 // Independent tasks never resolve storyFile: the last story may already be compacted.

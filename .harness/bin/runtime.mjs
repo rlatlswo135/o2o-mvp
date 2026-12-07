@@ -6,14 +6,20 @@ import { execFileSync, spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ROLES, readLayout } from './layout.mjs';
 import { sourceManifest, diffManifest, copyProduct } from './evidence.mjs';
-import { deriveWorkflow, deriveWork, workPrompt, COLD_READ_BRIEF, COLD_JUDGE_BRIEF } from './workflow.mjs';
+import { deriveWorkflow, deriveWork, workPrompt } from './workflow.mjs';
+import { STORY_PHASES as PHASES, assertStoryTransition, assertRefactorTransition } from './transitions.mjs';
+import {
+  ID, STORY, HASH, MAX_FILE, fail, check, object, matches, hash, roleCheck, idCheck, storyCheck, textCheck,
+  exists, encode, projectRoot, safe, bytes, json, syncDirectory, atomic,
+} from './runtime/store.mjs';
+import { pausedHere, pausedText, notPaused, createPauseOps } from './runtime/pause.mjs';
+import { createColdReadOps } from './runtime/cold-read.mjs';
+import { liveState } from './runtime/telemetry.mjs';
 export { ROLES };
+export * from './runtime/telemetry.mjs';
+export * from './runtime/qa-env.mjs';
 const assistRole = role => role === 'designer' || role === 'qa' || role === 'refactor';
 const QUALITY_ROLES = ['reviewer', 'designer', 'qa', 'refactor'];
-const PHASES = ['planning', 'implementing', 'implementation_done', 'reviewing', 'review_ready', 'review_decision', 'fixing', 'done', 'blocked'];
-const ID = /^\d{8}T\d{12}Z-[a-f0-9]{12}$/;
-const STORY = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
-const HASH = /^[a-f0-9]{64}$/;
 const FORMATS = ['files-v1', 'files-v2', 'files-v3', 'git-v1'];
 const SNAPSHOTS = ['files-v1', 'files-v2', 'files-v3']; // Formats a verified or completion baseline may use.
 const WORKSPACES = ['files-v2', 'files-v3']; // Formats whose file set a verification copy reproduces exactly.
@@ -24,74 +30,6 @@ const MAX_REVIEW_ROUNDS = 3; // Review requests per story (initial review plus f
 // Records written before files-v2 carry bare files-v1 baselines.
 const verifiedFormat = state => state.verified_fingerprint ?? 'files-v1';
 const completionFormat = completion => completion.fingerprint ?? 'files-v1';
-const MAX_FILE = 131072;
-const fail = message => { throw new Error(message); };
-const check = (condition, message) => { if (!condition) fail(message); };
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const matches = (pattern, value) => typeof value === 'string' && pattern.test(value);
-const hash = value => createHash('sha256').update(value).digest('hex');
-const roleCheck = role => check(ROLES.includes(role), 'Invalid role.');
-const idCheck = id => check(matches(ID, id), 'Invalid message ID.');
-const storyCheck = story => check(matches(STORY, story), 'Invalid story ID.');
-const textCheck = (value, max, label) => check(typeof value === 'string' && value.trim() && [...value].length <= max, `${label} must contain 1–${max} characters.`);
-const exists = file => { try { fs.lstatSync(file); return true; } catch (error) { if (error.code === 'ENOENT') return false; throw error; } };
-
-function projectRoot(root) {
-  const resolved = fs.realpathSync(root);
-  check(fs.statSync(resolved).isDirectory(), 'Project must be a directory.');
-  return resolved;
-}
-
-// Protocol paths never traverse symlinks, even symlinks pointing inside the project.
-function safe(root, ...parts) {
-  root = projectRoot(root);
-  const file = path.resolve(root, ...parts);
-  const rel = path.relative(root, file);
-  check(rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel), 'Path must stay inside the project.');
-  let current = root;
-  for (const part of rel.split(path.sep).filter(Boolean)) {
-    current = path.join(current, part);
-    if (exists(current)) check(!fs.lstatSync(current).isSymbolicLink(), `Symlink not allowed: ${current}`);
-  }
-  return file;
-}
-
-function bytes(file, max = MAX_FILE) {
-  const stat = fs.lstatSync(file);
-  check(stat.isFile() && stat.size <= max, `Invalid or oversized file: ${file}`);
-  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
-  try {
-    const current = fs.fstatSync(fd);
-    check(current.isFile() && current.size <= max, `Invalid file: ${file}`);
-    const data = fs.readFileSync(fd);
-    check(data.length <= max, `Oversized file: ${file}`);
-    return data;
-  } finally { fs.closeSync(fd); }
-}
-
-function json(file, max = MAX_FILE) {
-  const data = JSON.parse(bytes(file, max).toString('utf8'));
-  check(object(data), `Message must be a JSON object: ${path.basename(file)}`);
-  return data;
-}
-
-function syncDirectory(folder) {
-  const fd = fs.openSync(folder, 'r');
-  try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-}
-
-function atomic(root, file, data) {
-  file = safe(root, file);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temp = safe(root, `${file}.${randomBytes(6).toString('hex')}.tmp`);
-  const fd = fs.openSync(temp, 'wx', 0o600);
-  try { fs.writeFileSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-  try {
-    fs.renameSync(temp, file);
-    syncDirectory(path.dirname(file));
-  } finally { if (exists(temp)) fs.unlinkSync(temp); }
-}
-const encode = data => JSON.stringify(data, null, 2) + '\n';
 const intentFile = root => safe(root, '.harness/transition.json');
 
 // A committed harness-only write intent survives process death; divergent files are never overwritten.
@@ -339,7 +277,9 @@ function approvalSource(root, story) {
     const baseline = sourceFingerprint(root, fingerprint);
     const commit = gitHead(root);
     // commit: the Git commit the story started from, the base of the reviewer's cold-read diff.
-    return { fingerprint, baseline, manifest: saveSourceManifest(root, baseline, `approved-${story}`, fingerprint), ...(commit ? { commit } : {}) };
+    const source = { fingerprint, baseline, manifest: saveSourceManifest(root, baseline, `approved-${story}`, fingerprint), ...(commit ? { commit } : {}) };
+    if (commit && exists(safe(root, '.git'))) try { source.dirty_paths = uncommittedPaths(storyGit(root)); } catch { /* approval remains usable without Git delivery */ }
+    return source;
   } catch (error) { return { fingerprint, unavailable: error.message }; }
 }
 function gitHead(root) {
@@ -558,6 +498,29 @@ export function reviewRoles(root, story, roles) {
     return { story, roles, skipped: team.filter(role => !roles.includes(role)) };
   });
 }
+// Auto mode (자동 진행): the user's choice, with the handoff, that this story runs to just before completion without
+// asking. Who reviews is chosen here instead of after the last unit, so nothing is left to ask on the way. Set while the
+// story is still planned; the handoff carries it. Turning it off returns the story to the usual flow where it stands.
+export function autoSet(root, story, { roles, off = false } = {}) {
+  storyCheck(story);
+  return transaction(root, root => {
+    const state = loadState(root);
+    check(state?.story === story, 'Auto mode belongs to the active story.');
+    if (off) {
+      if (!state.auto_mode) return { story, auto: false };
+      const { auto_mode, ...rest } = state;
+      // Before approval the review choice goes with it; an approved story keeps the roles the user already chose.
+      saveState(root, state.approval ? rest : { ...rest, review_roles: undefined }, state.updated);
+      return { story, auto: false };
+    }
+    check(Array.isArray(roles) && new Set(roles).size === roles.length && roles.every(role => QUALITY_ROLES.includes(role)), `Review roles are any of ${QUALITY_ROLES.join(', ')}, or none.`);
+    check(state.phase === 'planning' && !state.approval, 'Auto mode is chosen with the implementation approval, while the story is still planned.');
+    const team = QUALITY_ROLES.filter(role => readLayout(root).roles.includes(role)), unknown = roles.filter(role => !team.includes(role));
+    check(!unknown.length, `Only the team's review roles can be chosen (${team.join(', ') || 'none'}); not ${unknown.join(', ')}.`);
+    saveState(root, { ...state, auto_mode: { scope: 'story' }, review_roles: roles }, state.updated);
+    return { story, auto: true, roles, skipped: team.filter(role => !roles.includes(role)) };
+  });
+}
 export function unitRefactor(root, story, message, { scope = 'unit' } = {}) {
   storyCheck(story);
   return transaction(root, root => {
@@ -705,6 +668,7 @@ function loadState(root) {
   if (state.phase !== 'planning' || state.approval) pinned(() => check(storyHash(root, state.story) === state.story_hash, 'Story scope revision changed after approval.'));
   if (state.design) pinned(() => validateDesign(root, state.story, state.design));
   if (state.review_roles !== undefined) check(Array.isArray(state.review_roles) && new Set(state.review_roles).size === state.review_roles.length && state.review_roles.every(role => QUALITY_ROLES.includes(role)), 'Invalid chosen review roles.');
+  if (state.auto_mode !== undefined) check(object(state.auto_mode) && state.auto_mode.scope === 'story' && Array.isArray(state.review_roles), 'Invalid auto mode record.');
   if (state.quality_roles !== undefined) check(Array.isArray(state.quality_roles) && new Set(state.quality_roles).size === state.quality_roles.length && state.quality_roles.every(role => QUALITY_ROLES.includes(role)), 'Invalid recorded review team.');
   if (state.approval) {
     check(object(state.approval) && ['handoff', 'implementation', 'fix'].includes(state.approval.kind), 'Invalid recorded approval.');
@@ -871,6 +835,47 @@ function clearStory(root, story, completionId) {
   if (exists(index)) atomic(root, index, bytes(index).toString().replaceAll(`${story}/story.md`, `${story}/result.md`));
 }
 
+function storyGit(root) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
+  return (...args) => execFileSync('git', ['--literal-pathspecs', ...args], { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+}
+const uncommittedPaths = git => [...new Set([
+  ...git('diff', '--name-only', '--no-renames', '-z', 'HEAD').split('\0'),
+  ...git('ls-files', '--others', '--exclude-standard', '-z').split('\0'),
+].filter(Boolean))];
+
+function prepareStoryCommit(root, state, result, text) {
+  if (!exists(safe(root, '.git'))) return () => ({ commit_skipped: 'Not a Git repository.' });
+  const git = storyGit(root), source = state.approved_source, completion = state.completion;
+  const branch = git('branch', '--show-current').trim(), head = git('rev-parse', 'HEAD').trim();
+  check(branch && !['main', 'master'].includes(branch), 'Use a working branch for the local completion commit.');
+  const gitDir = git('rev-parse', '--absolute-git-dir').trim();
+  const idle = () => check(!['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer'].some(name => exists(path.join(gitDir, name))) && !git('diff', '--cached', '--name-only', '-z'), 'Finish the active Git operation or clear staged changes before committing.');
+  idle();
+  check(source?.manifest?.file && Array.isArray(source.dirty_paths), 'No recorded Git scope at story approval; commit manually.');
+  const format = completionFormat(completion);
+  check(sourceFingerprint(root, format) === completion.baseline, 'Source changed after completion approval; commit manually.');
+  const approved = readSourceManifest(root, source.manifest, source.baseline, source.fingerprint);
+  const changed = new Set(Object.values(diffManifest(approved, manifestFor(root, source.fingerprint))).flat());
+  const files = uncommittedPaths(git).filter(file => changed.has(file)), dirty = new Set(source.dirty_paths);
+  check(!files.some(file => dirty.has(file)), 'Story paths still contain pre-approval changes; commit manually.');
+  const paths = [...files, '.harness/active.json', path.posix.dirname(result)];
+  const title = text.split('\n')[0].replace(/^#\s+/, '').replace(new RegExp(`^${state.story}\\s*[—–-]\\s*`), '').trim();
+  return () => {
+    check(git('branch', '--show-current').trim() === branch && git('rev-parse', 'HEAD').trim() === head, 'Git branch or HEAD changed during completion; commit manually.');
+    idle();
+    check(sourceFingerprint(root, format) === completion.baseline, 'Source changed during completion; commit manually.');
+    try {
+      git('add', '-A', '--', ...paths);
+      git('commit', '--only', '-m', `chore(story): ${state.story} ${title}`, '--', ...paths);
+    } catch (error) {
+      try { git('restore', '--staged', '--', ...paths); } catch { error.message += '\nCheck git status: completion paths may still be staged.'; }
+      throw error;
+    }
+    return { commit: git('rev-parse', 'HEAD').trim() };
+  };
+}
+
 export function compactStory(root, story, { summary, approved = false, expectedSummaryHash } = {}) {
   storyCheck(story); check(approved === true, 'Explicit approval is required for story consolidation.');
   return transaction(root, root => {
@@ -890,10 +895,15 @@ export function compactStory(root, story, { summary, approved = false, expectedS
     // result.md with its seal line, then the planner message seal: each step leaves a state a retry can finish.
     const message = locate(root, 'planner', state.completion.message_id), folder = safe(root, '.harness/inbox/planner'), waiting = safe(root, folder, `${message.id}.json`);
     const stats = completionStats(root, state);
+    const skipped = error => ({ commit_skipped: error.stderr?.trim() || error.message });
+    let commit;
+    try { commit = prepareStoryCommit(root, state, result, text); } catch (error) { commit = () => skipped(error); }
     atomic(root, safe(root, result), `${text.trim()}\n\n<!-- c2h:stats ${JSON.stringify(stats)} -->\n${sealLine(message.id)}`);
     atomic(root, exists(waiting) ? waiting : safe(root, folder, 'processed', `${message.id}.json`), encode({ ...message, compacted: true }));
     clearStory(root, story, message.id);
-    return { story, result, ...(notes.length ? { pending_discussions: notes.map(({ role, item }) => ({ role, id: item.id })) } : {}) };
+    let delivery;
+    try { delivery = commit(); } catch (error) { delivery = skipped(error); }
+    return { story, result, ...delivery, ...(notes.length ? { pending_discussions: notes.map(({ role, item }) => ({ role, id: item.id })) } : {}) };
   });
 }
 
@@ -1160,7 +1170,8 @@ export function handoff(root, story, { approved = false, expectedStoryHash, desi
     const id = message.id;
     check(!pending[0] || pending[0].sender === sender && JSON.stringify(pending[0].design) === JSON.stringify(pinned), 'Pending handoff has a different approved design scope.');
     check(!pending[0] || JSON.stringify(pending[0].quality_roles) === JSON.stringify(quality_roles), 'Pending handoff records a different review team.');
-    state = { ...state, review_roles: undefined, quality_roles, ...(pinned ? { design: pinned } : {}), phase: 'implementing', note: `User explicitly approved ${sender} handoff.`, approval: { kind: 'handoff', story_hash: state.story_hash, message_id: id } };
+    // On auto the user chose the reviewers with this approval, so that choice is kept.
+    state = { ...state, review_roles: state.auto_mode ? state.review_roles : undefined, quality_roles, ...(pinned ? { design: pinned } : {}), phase: 'implementing', note: `User explicitly approved ${sender} handoff.`, approval: { kind: 'handoff', story_hash: state.story_hash, message_id: id } };
     saveApproved(root, state);
     state.approved_source ??= approvalSource(root, story);
     saveState(root, state, undefined, pending.length ? [] : [[messagePath(message), encode(message)]]);
@@ -1338,7 +1349,7 @@ export function refactorPropose(root, summary) {
   return transaction(root, root => {
     settledStory(root);
     const previous = refactorTask(root);
-    check(!previous || previous.phase === 'proposed', 'An approved refactor is already active.');
+    assertRefactorTransition(previous?.phase ?? null, 'proposed', 'An approved refactor is already active.');
     check(typeof summary === 'string', 'Refactor proposal path required.');
     const file = safe(root, summary), rel = path.relative(safe(root, '.harness/refactor'), file);
     check(rel && !rel.startsWith('..') && !path.isAbsolute(rel) && path.extname(file) === '.md', 'Proposal must be Markdown under .harness/refactor/.');
@@ -1353,7 +1364,8 @@ export function refactorApprove(root, id, { approved = false, proposalHash, base
   idCheck(id);
   return transaction(root, root => {
     const task = refactorTask(root);
-    check(task?.id === id && task.phase === 'proposed', 'Refactor proposal is no longer awaiting approval.');
+    check(task?.id === id, 'Refactor proposal is no longer awaiting approval.');
+    assertRefactorTransition(task.phase, 'approved', 'Refactor proposal is no longer awaiting approval.');
     settledStory(root);
     check(task.proposal_hash === proposalHash && task.baseline === baseline, 'Refactor proposal changed while choosing; ask again.');
     check(sourceFingerprint(root, task.fingerprint) === task.baseline, 'Source changed since the refactor proposal; discuss and approve a fresh proposal.');
@@ -1368,7 +1380,8 @@ export function refactorStart(root, id) {
   idCheck(id);
   return transaction(root, root => {
     const task = refactorTask(root);
-    check(task?.id === id && ['approved', 'executing'].includes(task.phase), 'Refactor needs recorded approval before source editing.');
+    check(task?.id === id, 'Refactor needs recorded approval before source editing.');
+    assertRefactorTransition(task.phase, 'executing', 'Refactor needs recorded approval before source editing.');
     settledStory(root);
     if (task.phase === 'executing') return task;
     check(sourceFingerprint(root, task.fingerprint) === task.baseline && hash(refactorPrompt(root)) === task.prompt_hash, 'Source or viewpoint changed after refactor approval; do not edit.');
@@ -1393,7 +1406,8 @@ export function refactorFinish(root, id, summary) {
   return transaction(root, root => {
     const task = refactorTask(root); check(task?.id === id, 'A different independent refactor is active.');
     if (task.phase === 'done') return clearRefactor(root, task);
-    check(['executing', 'fixing'].includes(task.phase), 'Start the approved independent refactor before finishing.');
+    const nextPhase = task.review_required === false ? 'verified' : 'reviewing';
+    assertRefactorTransition(task.phase, nextPhase, 'Start the approved independent refactor before finishing.');
     settledStory(root);
     const [report, report_hash] = taskReport(root, task, summary);
     check(VERIFIED_SECTIONS.every(pattern => pattern.test(bytes(safe(root, report)).toString())), "Refactor report needs '## 수정 전 검증' and '## 수정 후 검증' with the same checks run before and after the change.");
@@ -1407,7 +1421,8 @@ export function refactorReview(root, id, review) {
   idCheck(id);
   return transaction(root, root => {
     const task = refactorTask(root);
-    check(task?.id === id && task.phase === 'reviewing', 'No matching independent refactor review is pending.');
+    check(task?.id === id, 'No matching independent refactor review is pending.');
+    assertRefactorTransition(task.phase, 'reviewed', 'No matching independent refactor review is pending.');
     check(sourceFingerprint(root, task.fingerprint) === task.verified_baseline, 'Source changed after the refactor was verified; restore the verified source or close the refactor.');
     const [report, digest] = taskReport(root, task, review);
     const reviews = task.reviews ?? [];
@@ -1421,7 +1436,8 @@ export function refactorFix(root, id, note) {
   idCheck(id); textCheck(note, 16000, 'Refactor fix note');
   return transaction(root, root => {
     const task = refactorTask(root);
-    check(task?.id === id && ['reviewed', 'fixing'].includes(task.phase), 'No reviewed independent refactor awaits fixes.');
+    check(task?.id === id, 'No reviewed independent refactor awaits fixes.');
+    assertRefactorTransition(task.phase, 'fixing', 'No reviewed independent refactor awaits fixes.');
     if (task.phase === 'fixing') return task;
     check(task.round < MAX_REFACTOR_REVIEWS, `Refactor review limit reached (${MAX_REFACTOR_REVIEWS}); ask the user to finish as is (refactor-done) or to finish and discuss a new proposal.`);
     check(sourceFingerprint(root, task.fingerprint) === task.verified_baseline, 'Source changed after the reviewed version; restore it before fixing.');
@@ -1667,17 +1683,7 @@ export function checkpoint(root, story, phase, note, options = {}) {
       if (phase === 'done' && approved && error.message === 'Checkpoint Markdown contradicts active.json.') return recoverCompletion(root, story);
       throw error;
     }
-    const allowed = {
-      planning: ['planning', 'implementing', 'blocked'],
-      implementing: ['implementing', 'implementation_done', 'blocked'],
-      implementation_done: ['implementing', 'fixing', 'implementation_done', 'done', 'blocked'],
-      reviewing: ['reviewing', 'review_ready', 'blocked'],
-      review_ready: ['reviewing', 'review_ready', 'blocked'],
-      review_decision: ['review_decision', 'fixing', 'done', 'blocked'],
-      fixing: ['fixing', 'implementation_done', 'blocked'],
-      done: ['done'], blocked: PHASES,
-    };
-    check(!state.phase || allowed[state.phase].includes(phase), `Invalid checkpoint transition: ${state.phase} → ${phase}.`);
+    assertStoryTransition(state.phase, phase);
     if (phase === 'planning') check(!state.approval, `The approved story cannot return to planning with its approval; the user withdraws it with: node .harness/bin/c2h.mjs withdraw ${story} --approved --note 'reason'.`);
     if (state.phase === 'implementing' && phase === 'implementation_done') check(!openUnitRequest(root, story), 'Refactor still holds a unit request; wait for its unit-return before finishing the implementation.');
     if (phase === 'done' || state.phase === 'blocked' && phase !== 'blocked') check(approved, 'Explicit approval is required for completion or blocked recovery.');
@@ -1819,11 +1825,13 @@ function storyResumed(root, role, fingerprint) {
   const auto = role !== 'executor' ? undefined : action === 'implementation_choices' ? (participants.length || state.quality_roles === undefined ? 'quality' : 'done')
     : ['brief', 'review_decision', 'completion_choices'].includes(action) && !verifiedFixes ? 'apply'
     : verifiedFixes ? (roundsLeft && participants.length ? 'recheck' : 'done') : undefined;
+  // On auto the run ends one step short: the executor briefs the user and waits instead of completing.
+  const step = auto === 'done' && state.auto_mode ? 'confirm' : auto;
   const message = action === 'plan_next' ? pending.find(data => data.id === (state.completion?.message_id ?? state.planning_from)) : action === 'brief' ? response : pending.find(data => data.kind === 'implementation_request' && data.story === state.story && data.story_hash === state.story_hash);
   const completedStory = action === 'plan_next' ? message.story : state.story;
   const result = compactedRecord(root, completedStory) ? `.harness/stories/${completedStory}/result.md` : undefined;
   const cleanupPending = result && compactionPending(root, completedStory);
-  return { story: state.story, phase: state.phase, action, ...(auto ? { auto } : {}), checkpoint: state, ...(result ? { result, ...(cleanupPending ? { compaction_pending: true } : {}) } : {}), ...(request ? { request } : {}), ...(message ? { message } : {}),
+  return { story: state.story, phase: state.phase, action, ...(step ? { auto: step } : {}), ...(state.auto_mode ? { auto_mode: state.auto_mode } : {}), checkpoint: state, ...(result ? { result, ...(cleanupPending ? { compaction_pending: true } : {}) } : {}), ...(request ? { request } : {}), ...(message ? { message } : {}),
     ...(['blocked', 'implementation_done'].includes(state.phase) && state.verified_baseline && fingerprint(root, verifiedFormat(state)) !== state.verified_baseline
       ? { reverification_required: true } : {}) };
 }
@@ -2174,249 +2182,13 @@ export function changes(root, story, { since = 'approval' } = {}) {
   return { ...base, available: true, ...diffManifest(readSourceManifest(root, reference, baseline, format), manifestFor(root, format)) };
 }
 
-// Pause: an unfinished unit travels to another machine on its own branch (c2h-pause/STORY), never on the working
-// branch. The pause commit holds every uncommitted file plus the harness state Git normally ignores (inbox, independent
-// refactor, verification copies), so the other machine continues from the same point. Only the pausing machine pushes.
-const PAUSE_CARRIED = ['.harness/inbox', '.harness/refactor', '.harness/verification'];
-const pauseMarker = root => safe(root, '.harness/paused.json');
-const pauseBranch = story => `c2h-pause/${story}`;
-function pausedHere(root) {
-  const file = pauseMarker(root);
-  if (!exists(file)) return null;
-  try { return json(file); } catch { return { story: '?' }; }
-}
-const pausedText = marker => `This machine paused ${marker.story} and handed it off${marker.at ? ` (${marker.at})` : ''}. Continue it here with: node .harness/bin/c2h.mjs continue --approved — after the other machine pauses or finishes. Roles do not work on the copy left here.`;
-function notPaused(root) { const marker = pausedHere(root); check(!marker, marker && pausedText(marker)); }
+export const { pause, pausedWork, continuePause } = createPauseOps({
+  transaction, loadState, openUnitRequest, refactorTask, openReviews, unitProgress, intentFile, gitAvailable,
+});
 
-// The user's own Git (credentials, identity, hooks): unlike source listing, a push must behave like theirs.
-function pauseGit(root, timeout = 180_000) {
-  check(gitAvailable(), 'Pause and continue need Git.');
-  const run = (args, env) => execFileSync('git', args, { cwd: root, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...env }, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024, encoding: 'utf8', timeout });
-  const git = (args, env) => { try { return run(args, env); } catch (error) { fail(`git ${args[0]} failed: ${String(error.stderr || error.message).trim().split('\n').slice(-3).join(' ')}`); } };
-  const probe = (args, env) => { try { return run(args, env).trim(); } catch { return null; } };
-  const top = probe(['rev-parse', '--show-toplevel']);
-  check(top !== null && projectRoot(top) === root, 'Pause and continue need the project to be the root of a Git repository.');
-  const branch = probe(['symbolic-ref', '--short', '-q', 'HEAD']), head = probe(['rev-parse', '--verify', '-q', 'HEAD']);
-  check(branch && head, 'Pause and continue need a checked-out branch with at least one commit.');
-  check(probe(['remote', 'get-url', 'origin']), 'Pause and continue need a remote named origin.');
-  const gitDir = probe(['rev-parse', '--absolute-git-dir']);
-  check(!['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply'].some(name => fs.existsSync(path.join(gitDir, name))), 'Finish the merge, rebase or cherry-pick in progress first.');
-  return { git, probe, branch, head };
-}
-
-// Everything uncommitted as one commit on top of HEAD, built in a scratch index: the user's index, branch and files stay
-// as they are. Returns the commit and what it changes relative to HEAD.
-function pauseSnapshot(root, { git }, head, message) {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'c2h-pause-'));
-  const env = { GIT_INDEX_FILE: path.join(scratch, 'index') };
-  try {
-    git(['read-tree', head], env);
-    git(['add', '-A', '--', '.'], env);
-    git(['rm', '--cached', '--quiet', '--ignore-unmatch', '--', '.harness/paused.json'], env);
-    const carried = PAUSE_CARRIED.filter(folder => exists(safe(root, folder)));
-    if (carried.length) git(['add', '-A', '-f', '--', ...carried], env);
-    const links = tree => new Set(tree.split('\0').filter(line => line.startsWith('160000 ')).map(line => line.slice(line.indexOf('\t') + 1)));
-    const before = links(git(['ls-tree', '-r', '-z', head])), nested = [...links(git(['ls-files', '-s', '-z'], env))].filter(name => !before.has(name));
-    check(!nested.length, `A nested Git repository cannot be carried: ${nested.join(', ')}. Commit and push it on its own, or ignore it.`);
-    const tree = git(['write-tree'], env).trim();
-    const identity = { GIT_AUTHOR_NAME: 'c2h', GIT_AUTHOR_EMAIL: 'c2h@localhost', GIT_COMMITTER_NAME: 'c2h', GIT_COMMITTER_EMAIL: 'c2h@localhost' };
-    const commit = git(['commit-tree', tree, '-p', head, '-m', message], identity).trim();
-    const fields = git(['diff-tree', '-r', '--no-renames', '--name-status', '-z', head, commit]).split('\0').filter(Boolean), changes = [];
-    for (let i = 0; i + 1 < fields.length; i += 2) changes.push({ status: fields[i], path: fields[i + 1] });
-    return { commit, changes };
-  } finally { fs.rmSync(scratch, { recursive: true, force: true }); }
-}
-const productChange = item => item.path !== '.harness' && !item.path.startsWith('.harness/');
-const remotePauses = ({ probe }, pattern = pauseBranch('*')) => {
-  const listed = probe(['ls-remote', '--heads', 'origin', pattern]);
-  return listed === null ? null : listed.split('\n').filter(Boolean).map(line => { const [commit, ref] = line.split('\t'); return { commit, story: ref.replace('refs/heads/c2h-pause/', '') }; });
-};
-
-export function pause(root, story, { approved = false, note } = {}) {
-  storyCheck(story);
-  check(typeof approved === 'boolean', 'Approval must be a boolean.');
-  return transaction(root, root => {
-    notPaused(root);
-    const state = loadState(root);
-    check(state?.story === story && state.phase === 'implementing', 'Pause carries a story that is being implemented unit by unit (phase implementing); finish or cancel reviews first.');
-    check(!openUnitRequest(root, story), 'Refactor holds this unit: its discussion cannot travel. Pause after the unit return.');
-    check(!refactorTask(root) && !openReviews(root).length, 'An independent refactor or a review is open; pause after it ends.');
-    const tools = pauseGit(root), { git, branch, head } = tools;
-    const meta = { version: 1, story, branch, base: head, note: note ?? '', at: new Date().toISOString(), host: os.hostname() };
-    const { commit, changes } = pauseSnapshot(root, tools, head, `c2h pause ${story}\n\n${JSON.stringify(meta)}`);
-    const product = changes.filter(productChange);
-    const unit = unitProgress(root, story);
-    if (!approved) return { story, branch, pause_branch: pauseBranch(story), ...(unit ? { unit } : {}),
-      files: product.map(item => `${item.status} ${item.path}`), new_files: product.filter(item => item.status === 'A').map(item => item.path),
-      harness_files: changes.length - product.length,
-      next: `Show the user new_files (they are pushed too), then on the user's choice: pause ${story} --approved --note '단위 n/N · 한 일 · 남은 일'` };
-    textCheck(note, 500, 'Pause note');
-    const listed = remotePauses(tools, pauseBranch(story));
-    check(listed !== null, 'Cannot reach origin; nothing was pushed or changed.');
-    check(!listed.length, `origin already holds paused work for ${story}; continue it (continue --approved) before pausing again.`);
-    git(['push', '--quiet', 'origin', `${head}:refs/heads/${branch}`]);
-    git(['push', '--quiet', 'origin', `${commit}:refs/heads/${pauseBranch(story)}`]);
-    check(remotePauses(tools, pauseBranch(story))?.[0]?.commit === commit, 'origin does not show the pause commit; nothing was removed here. Check the remote and retry.');
-    git(['update-ref', `refs/c2h/pause/${story}`, commit]);
-    atomic(root, pauseMarker(root), encode({ version: 1, story, branch, commit, at: meta.at }));
-    // The pause commit is now the only copy that counts: product files here go back to the pushed branch tip.
-    git(['restore', '--source', head, '--staged', '--worktree', '--', '.', ':(exclude).harness']);
-    for (const item of product) if (item.status === 'A') {
-      const file = safe(root, item.path);
-      fs.rmSync(file, { force: true });
-      for (let folder = path.dirname(file); folder !== root; folder = path.dirname(folder)) { try { fs.rmdirSync(folder); } catch { break; } }
-    }
-    return { paused: story, pushed: branch, pause_branch: pauseBranch(story), commit, files: product.length,
-      next: `이 머신의 제품 파일은 ${branch} 최신 커밋 상태로 돌아갔다. 하네스를 종료한다. 다른 머신: git pull → node .harness/bin/c2h.mjs continue --approved (또는 start가 물어본다).` };
-  });
-}
-
-// What origin and this machine hold, read without changing anything. Unreachable origin gives remote: null.
-export function pausedWork(root) {
-  try { return { remote: remotePauses(pauseGit(root, 8000)), here: pausedHere(root) }; } catch { return { remote: null, here: pausedHere(root) }; }
-}
-
-export function continuePause(root, { approved = false, story } = {}) {
-  if (story !== undefined) storyCheck(story);
-  check(typeof approved === 'boolean', 'Approval must be a boolean.');
-  return transaction(root, root => {
-    const tools = pauseGit(root), { git, probe, branch, head } = tools;
-    const listed = remotePauses(tools);
-    check(listed !== null, 'Cannot reach origin; nothing was changed.');
-    const found = listed.filter(item => story === undefined || item.story === story), marker = pausedHere(root);
-    check(found.length, marker ? `origin holds no paused work: another machine continued ${marker.story} and has not paused it again. Pause it there, then continue here. If the story was finished there, pull its commits and delete .harness/paused.json on this machine.` : 'origin holds no paused work.');
-    check(found.length === 1, `Several stories are paused (${found.map(item => item.story).join(', ')}); name one: continue STORY.`);
-    const target = found[0]; storyCheck(target.story);
-    git(['fetch', '--quiet', 'origin', `+refs/heads/${pauseBranch(target.story)}:refs/c2h/pause/${target.story}`]);
-    const commit = git(['rev-parse', '--verify', `refs/c2h/pause/${target.story}`]).trim(), parent = git(['rev-parse', '--verify', `${commit}^`]).trim();
-    let meta; try { const body = git(['log', '-1', '--format=%B', commit]); meta = JSON.parse(body.slice(body.indexOf('\n\n') + 2)); } catch {}
-    check(object(meta) && meta.version === 1 && meta.story === target.story && typeof meta.branch === 'string', 'The pause branch does not hold a c2h pause commit.');
-    const problems = [];
-    if (branch !== meta.branch) problems.push(`이 머신은 ${branch} 브랜치다: git switch ${meta.branch}`);
-    else if (head !== parent) problems.push(probe(['merge-base', '--is-ancestor', head, parent]) !== null ? `이 머신의 ${branch}가 중단 시점보다 뒤에 있다: git pull` : `이 머신의 ${branch}가 중단 시점과 다른 커밋이다(중단 시점 ${parent.slice(0, 9)}): 로컬 커밋을 정리하고 맞춘다`);
-    const dirty = git(['status', '--porcelain', '--', '.', ':(exclude).harness']).split('\n').filter(Boolean);
-    if (dirty.length) problems.push(`제품 파일에 커밋하지 않은 변경이 있다(${dirty.slice(0, 5).map(line => line.slice(3)).join(', ')}${dirty.length > 5 ? ' …' : ''}): 커밋하거나 되돌린다`);
-    const summary = { story: target.story, note: meta.note, at: meta.at, host: meta.host, branch: meta.branch };
-    if (!approved) return { ...summary, ready: !problems.length, problems, next: problems.length ? '문제를 해결한 뒤 다시 실행한다.' : 'continue --approved' };
-    check(!problems.length, problems.join(' / '));
-    // Harness state here is replaced as a whole. What this machine had is kept in a local ref, never pushed.
-    const mine = pauseSnapshot(root, tools, head, 'c2h backup before continue');
-    let backup = null;
-    if (mine.changes.length) { backup = `refs/c2h/backup/${new Date().toISOString().replace(/[-:.]/g, '')}`; git(['update-ref', backup, mine.commit]); }
-    for (const folder of [...PAUSE_CARRIED, '.harness/work']) fs.rmSync(safe(root, folder), { recursive: true, force: true });
-    fs.rmSync(intentFile(root), { force: true });
-    git(['restore', '--source', commit, '--worktree', '--', '.']);
-    for (const role of readLayout(root).roles) fs.mkdirSync(safe(root, '.harness/inbox', role, 'processed'), { recursive: true });
-    fs.rmSync(pauseMarker(root), { force: true });
-    const state = loadState(root);
-    check(state?.story === target.story, 'The restored harness state does not hold the paused story; inspect before working.');
-    let cleanup = null;
-    try { git(['push', '--quiet', 'origin', '--delete', pauseBranch(target.story)]); }
-    catch (error) { cleanup = `복원은 끝났다. 원격 중단 브랜치를 지우지 못했다: git push origin --delete ${pauseBranch(target.story)} 를 직접 실행한다 (${error.message})`; }
-    return { continued: target.story, ...summary, ...(backup ? { backup } : {}), ...(cleanup ? { warning: cleanup } : {}),
-      next: `하네스를 시작한다(start). executor는 implementation.md의 '### 중단 메모'와 ## 단위 표를 읽고 브리핑한 뒤 이어간다.` };
-  }, { allowIntent: true });
-}
-
-// The reviewer's cold read (FLOW: 종합 검토). A blind agent gets the story's change as one diff file, with nothing of the
-// story's own explanation; a second agent then judges the author's account against what the first one saw. Both briefs
-// and the diff live beside the frozen request; the two reports are kept in the story records.
-const COLD_SKIP = ['.harness', '.pi', '.claude'].map(name => `:(exclude)${name}`);
-const coldFolder = (root, id) => safe(root, '.harness/verification', id);
-const coldRecord = (root, story, id) => recordFile(root, story, `cold-read-${id}.json`);
-function coldRequest(root, id) {
-  const state = loadState(root), request = reviewRequest(root, id);
-  check(state?.request_id === id && state.story === request.story && !request.cancelled && ['reviewing', 'review_ready'].includes(state.phase) && (request.checks ?? ['reviewer']).includes('reviewer'), 'No active review request for the reviewer.');
-  check(reviewFingerprint(root, request) === request.baseline, 'Source changed since the review request.');
-  return { state, request };
-}
-// The frozen version as a Git tree, built in a throwaway index: committed, uncommitted and never-staged files alike, with
-// the project's index and branches untouched. A plain diff would hide exactly the new file somebody forgot to stage.
-function coldTree(root) {
-  const index = path.join(os.tmpdir(), `c2h-cold-${randomBytes(8).toString('hex')}.index`);
-  const git = args => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024, env: { ...gitEnv(), GIT_INDEX_FILE: index } });
-  try {
-    try { git(['read-tree', 'HEAD']); } catch { /* no commit yet: the tree is built from the files alone */ }
-    git(['add', '-A', '--', '.', ...COLD_SKIP]);
-    return git(['write-tree']).toString().trim();
-  } finally { fs.rmSync(index, { force: true }); }
-}
-// Whole functions around each change, since the reader cannot open a file; plain context when that is too long.
-const COLD_LIMIT = 240000;
-// Dependency lock files are machine-written and can be longer than the whole story: the reader is told they changed, not shown them.
-const COLD_LOCKS = ['pnpm-lock.yaml', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'bun.lockb', 'bun.lock', 'Cargo.lock', 'poetry.lock', 'uv.lock', 'Gemfile.lock', 'composer.lock', 'go.sum'];
-function coldDiff(root, base, tree) {
-  const git = args => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024, env: gitEnv() });
-  git(['cat-file', '-e', `${base}^{tree}`]);
-  const locks = COLD_LOCKS.map(name => `:(exclude,glob)**/${name}`);
-  const diff = context => git(['diff', '--no-color', '--no-ext-diff', ...context, base, tree, '--', '.', ...COLD_SKIP, ...locks]).toString();
-  const omitted = git(['diff', '--name-only', base, tree, '--', ...COLD_LOCKS.map(name => `:(glob)**/${name}`)]).toString().trim().split('\n').filter(Boolean);
-  const note = omitted.length ? `\n[내용 생략 — 의존성 잠금 파일이 바뀌었다: ${omitted.join(', ')}]\n` : '';
-  const wide = diff(['--function-context']);
-  return (wide.length <= COLD_LIMIT ? wide : diff([])) + note;
-}
-// Without Git there is no earlier version to compare: the reader gets the current text of every added or changed file.
-function coldContents(root, found) {
-  const parts = [];
-  for (const [label, names] of [['새 파일', found.added], ['바뀐 파일 (변경 전 내용은 알 수 없음)', found.changed]]) for (const name of names) {
-    const data = bytes(safe(root, name));
-    parts.push(`=== ${name} — ${label} ===\n${data.includes(0) ? '(바이너리)' : data.toString()}\n`);
-  }
-  if (found.removed.length) parts.push(`=== 지워진 파일 ===\n${found.removed.join('\n')}\n`);
-  return parts.join('\n');
-}
-const coldClip = text => text.length <= COLD_LIMIT ? text : `${text.slice(0, COLD_LIMIT)}\n\n[잘림: ${text.length}자 중 앞 ${COLD_LIMIT}자만 실었다. 나머지는 읽지 못했다고 '읽은 범위'에 적는다.]\n`;
-export function coldRead(root, id) {
-  return transaction(root, root => {
-    const { state, request } = coldRequest(root, id), story = request.story;
-    const folder = coldFolder(root, id), relative = file => path.relative(projectRoot(root), file).split(path.sep).join('/');
-    const record = coldRecord(root, story, id), saved = exists(record) ? json(record) : null;
-    // A fix recheck reads what changed since the version of the previous review; the first review reads the whole story.
-    const previous = request.recheck_of && exists(coldRecord(root, story, request.recheck_of)) ? json(coldRecord(root, story, request.recheck_of)).tree : null;
-    const base = saved?.base ?? previous ?? state.approved_source?.commit ?? null;
-    let diff = null, tree = saved?.tree ?? null, limitation;
-    if (base) try { tree ??= coldTree(root); diff = coldDiff(root, base, tree); } catch (error) { limitation = `Git diff unavailable: ${String(error.message).split('\n')[0]}.`; }
-    else limitation = 'No Git commit was recorded when this story was approved.';
-    if (diff === null) try { const found = changes(root, story, { since: request.recheck_of ? 'review' : 'approval' }); if (found.available) diff = coldContents(root, found); } catch {}
-    check(diff !== null, `The change cannot be read for a cold read (${limitation}).`);
-    const clipped = diff.length > COLD_LIMIT;
-    fs.mkdirSync(folder, { recursive: true });
-    // The brief is the agent's whole instruction and the diff file its whole input: it is given no tool to read anything else.
-    const diffFile = safe(root, folder, 'cold-read.diff'), brief = safe(root, folder, 'cold-read.md');
-    atomic(root, diffFile, `${limitation ? `[주의: ${limitation} 아래는 diff가 아니라 바뀐 파일의 현재 내용이다.]\n\n` : ''}${request.recheck_of ? '[직전 검토 이후의 수정분]\n\n' : ''}${coldClip(diff)}`);
-    atomic(root, brief, `${COLD_READ_BRIEF}\n`);
-    if (!saved) atomic(root, record, encode({ request: id, ...(base ? { base } : {}), ...(tree ? { tree } : {}), ...(limitation ? { limitation } : {}) }));
-    return { request: id, story, brief: relative(brief), input: relative(diffFile), ...(limitation ? { limitation } : {}), ...(clipped ? { clipped: true } : {}),
-      report: exists(recordFile(root, story, `cold-read-${id}.md`)) ? relative(recordFile(root, story, `cold-read-${id}.md`)) : null,
-      judge: exists(recordFile(root, story, `cold-judge-${id}.md`)) ? relative(recordFile(root, story, `cold-judge-${id}.md`)) : null };
-  });
-}
-// kind 'report': agent A's cold read, which opens the judge's brief. kind 'judge': agent B's verdict. Neither is rewritten.
-export function coldSave(root, id, kind, file) {
-  check(['report', 'judge'].includes(kind), 'Cold-read text is a report or a judge verdict.');
-  return transaction(root, root => {
-    const { request } = coldRequest(root, id), story = request.story;
-    const text = bytes(safe(root, String(file))).toString().trim();
-    check(text && text.length <= 32000, 'Cold-read text must be nonempty and at most 32000 characters; run the agent again.');
-    const relative = target => path.relative(projectRoot(root), target).split(path.sep).join('/');
-    const report = recordFile(root, story, `cold-read-${id}.md`), verdict = recordFile(root, story, `cold-judge-${id}.md`), folder = coldFolder(root, id);
-    check(exists(coldRecord(root, story, id)), 'Prepare the cold read first: cold-read REQUEST.');
-    if (kind === 'report') {
-      check(!exists(report) || bytes(report).toString().trim() === text, 'The cold read of this request is already saved and is not rewritten.');
-      atomic(root, report, `${text}\n`);
-      // The judge has no tool either: the author's account, the cold read and the diff are all put in front of it.
-      const brief = safe(root, folder, 'cold-judge.md'), input = safe(root, folder, 'cold-judge-input.md'), storyFolder = storyDirectory(root, story);
-      const account = name => exists(safe(root, storyFolder, name)) ? bytes(safe(root, storyFolder, name)).toString() : '(없음)';
-      atomic(root, brief, `${COLD_JUDGE_BRIEF}\n`);
-      atomic(root, input, `[작성자의 설명 — story.md]\n${account('story.md')}\n\n[작성자의 설명 — implementation.md]\n${account('implementation.md')}\n\n[콜드 리드 결과]\n${text}\n\n[diff]\n${bytes(safe(root, folder, 'cold-read.diff')).toString()}`);
-      return { request: id, saved: relative(report), brief: relative(brief), input: relative(input) };
-    }
-    check(exists(report), 'Save the cold read before its verdict.');
-    check(!exists(verdict) || bytes(verdict).toString().trim() === text, 'The verdict of this request is already saved and is not rewritten.');
-    atomic(root, verdict, `${text}\n`);
-    return { request: id, saved: relative(verdict), report: relative(report) };
-  });
-}
+export const { coldRead, coldSave } = createColdReadOps({
+  transaction, loadState, reviewRequest, reviewFingerprint, recordFile, storyDirectory, changes, gitEnv,
+});
 
 export function verificationWorkspace(root, id) {
   return transaction(root, root => {
@@ -2511,6 +2283,23 @@ export async function waitReview(root, id, { timeout = 1800 } = {}) {
   }
 }
 
+// The Claude executor takes its work straight from `listen` + resume, never through `next`'s offer and accept, so its
+// work stayed `ready` for the whole story: every turn that ended idle (a question answered in the user's own words)
+// woke the waiter on the same handoff again, in a loop. The waiter itself now records the delivery as this session's
+// running work: it is not handed to the same session twice, the session can hold it (work-release waiting_user), and
+// a new session or a released hold delivers it again. Roles that take work through `next` keep its offer and accept.
+function deliverListened(root, role, key, owner) {
+  if (role !== 'executor' || !owner) return true;
+  try { return transaction(root, root => {
+    const session = currentSession(root, role);
+    if (session?.owner !== owner) return false;
+    const task = projectWork(root, role, resumed(root, role)).work;
+    if (task?.key !== key || task.status !== 'ready') return false;
+    const previous = workRecord(root, role, key);
+    atomic(root, workRecordFile(root, role, key), encode({ key, id: task.id, role, kind: task.kind, story: task.story, ...(task.request_id ? { request_id: task.request_id } : {}), owner, status: 'running', token: randomBytes(12).toString('hex'), delivered: 'listen', offered_at: Date.now(), attempt: (previous?.attempt ?? 0) + 1 }));
+    return true;
+  }); } catch (error) { if (error.code === 'C2H_LOCK_BUSY') return false; throw error; }
+}
 export async function waitInbox(root, role, { timeout = 0, skip = new Set() } = {}) {
   roleCheck(role); timeoutCheck(timeout, true);
   const deadline = timeout ? performance.now() + timeout * 1000 : Infinity;
@@ -2531,7 +2320,7 @@ export async function waitInbox(root, role, { timeout = 0, skip = new Set() } = 
     const task = state.work;
     if (!state.busy && task?.status === 'ready' && !skip.has(task.id)) {
       const presence = liveState(root, role);
-      if (!presence || !['working', 'native'].includes(presence.state)) return task.message
+      if ((!presence || !['working', 'native'].includes(presence.state)) && deliverListened(root, role, task.key, owner)) return task.message
         ? { ...task.message, work_key: task.key }
         : { id: task.id, kind: task.kind.startsWith('refactor_') ? 'refactor_request' : 'workflow_work', target: role, task: state.task?.id ?? task.key, work_key: task.key };
     }
@@ -2539,134 +2328,4 @@ export async function waitInbox(root, role, { timeout = 0, skip = new Set() } = 
     check(remaining > 0, task?.status === 'blocked' ? task.reason : 'Inbox wait timed out. Unfinished work remains available through work/explicit resume.');
     await sleep(Math.min(500, remaining));
   }
-}
-
-const activityFile = (root, role) => { roleCheck(role); check(readLayout(root).roles.includes(role), 'Role not selected.'); return safe(root, '.harness/activity', `${role}.json`); };
-const ACTIVITY_SOURCES = ['pi-assistant', 'claude-assistant'];
-export function appendActivity(root, role, text, { source = 'pi-assistant' } = {}) {
-  check(typeof text === 'string' && text.length > 0, 'Activity text required.');
-  check(ACTIVITY_SOURCES.includes(source), 'Invalid activity source.');
-  const clipped = [...text].length > 16000;
-  root = projectRoot(root);
-  const file = activityFile(root, role);
-  // Display only: a busy protocol writer must not drop or delay the role's transcript.
-  return displayLock(root, file, () => {
-    const messages = roleActivity(root, role).messages;
-    const entry = { text: [...text].slice(0, 16000).join(''), ...(clipped ? { clipped: true } : {}), source, at: new Date().toISOString() };
-    messages.push(entry);
-    while (messages.length > 20 || Buffer.byteLength(encode({ messages })) > 1_000_000) messages.shift();
-    atomic(root, file, encode({ messages })); return entry;
-  });
-}
-export function roleActivity(root, role) { const file = activityFile(root, role); if (!exists(file)) return { messages: [] }; const data = json(file, 2_000_000); check(Array.isArray(data.messages) && data.messages.length <= 20 && data.messages.every(m => object(m) && typeof m.text === 'string' && [...m.text].length <= 16000 && ACTIVITY_SOURCES.includes(m.source) && typeof m.at === 'string' && Number.isFinite(Date.parse(m.at)) && (m.clipped === undefined || typeof m.clipped === 'boolean')), 'Invalid activity log.'); return data; }
-function viewFile(root) { return safe(root, '.harness/console/view.json'); }
-// Console view: last cursor role, when the user last looked at each role (drives the unread-reply alert) and the
-// finished story whose complete screen the user closed (it stays up until then).
-export function consoleView(root) {
-  const roles = readLayout(root).roles, file = viewFile(root);
-  if (!exists(file)) return { role: roles[0], seen: {}, cleared: null };
-  const v = json(file, 4096), seen = v.seen ?? {}, cleared = v.cleared ?? null;
-  check(roles.includes(v.role) && object(seen) && Object.entries(seen).every(([role, at]) => ROLES.includes(role) && Number.isSafeInteger(at) && at >= 0) && (cleared === null || matches(STORY, cleared)), 'Invalid console view.');
-  return { role: v.role, seen: Object.fromEntries(Object.entries(seen).filter(([role]) => roles.includes(role))), cleared };
-}
-function saveView(root, view) { atomic(root, viewFile(root), encode(view)); return view; }
-function seenAt(view, role, at) { check(Number.isSafeInteger(at) && at >= 0, 'Invalid seen time.'); return { ...view.seen, [role]: Math.max(at, view.seen[role] ?? 0) }; }
-export function selectConsoleRole(root, role, at = Date.now()) { check(readLayout(root).roles.includes(role), 'Role not selected.'); const v = consoleView(root); return saveView(root, { ...v, role, seen: seenAt(v, role, at) }); }
-export function markSeen(root, role, at = Date.now()) { check(readLayout(root).roles.includes(role), 'Role not selected.'); const v = consoleView(root); return saveView(root, { ...v, seen: seenAt(v, role, at) }); }
-export function clearCompletion(root, story) { storyCheck(story); return saveView(root, { ...consoleView(root), cleared: story }); }
-// Context window use per role: display only, newest reading wins.
-const CONTEXT_SOURCES = ['pi', 'claude-statusline'];
-const contextFile = (root, role) => { roleCheck(role); check(readLayout(root).roles.includes(role), 'Role not selected.'); return safe(root, '.harness/context', `${role}.json`); };
-const validContext = (percent, at, source) => typeof percent === 'number' && Number.isFinite(percent) && percent >= 0 && percent <= 100 && Number.isSafeInteger(at) && at > 0 && CONTEXT_SOURCES.includes(source);
-export function contextState(root, role) {
-  const file = contextFile(root, role); if (!exists(file)) return null;
-  const v = json(file, 4096);
-  check(Object.keys(v).every(key => ['role', 'percent', 'at', 'source'].includes(key)) && v.role === role && validContext(v.percent, v.at, v.source), 'Invalid context state.');
-  return v;
-}
-export function setContext(root, role, percent, { at = Date.now(), source } = {}) {
-  const file = contextFile(root, role);
-  check(validContext(percent, at, source), 'Invalid context usage.');
-  let current = null; try { current = contextState(root, role); } catch {}
-  if (current && current.at > at) return current;
-  const record = { role, percent, at, source };
-  atomic(root, file, encode(record)); return record;
-}
-// Live state is display evidence only: never workflow authority, so it skips the protocol lock and keeps the newest event.
-const LIVE_STATES = ['working', 'idle', 'native', 'failed'], LIVE_SOURCES = ['pi', 'claude-hook'], LIVE_TOOL = /^[A-Za-z0-9_.:-]{1,80}$/;
-const liveFile = (root, role) => { roleCheck(role); check(readLayout(root).roles.includes(role), 'Role not selected.'); return safe(root, '.harness/live', `${role}.json`); };
-export function liveState(root, role) {
-  const file = liveFile(root, role); if (!exists(file)) return null;
-  const v = json(file, 4096);
-  check(Object.keys(v).every(key => ['role', 'state', 'tool', 'at', 'source'].includes(key)) && v.role === role && LIVE_STATES.includes(v.state) && LIVE_SOURCES.includes(v.source) && Number.isSafeInteger(v.at) && v.at > 0 && (v.tool === undefined || matches(LIVE_TOOL, v.tool)), 'Invalid live state.');
-  return v;
-}
-// Hooks fire as parallel processes: a per-record lock serializes read-compare-write so a slow older event cannot
-// overwrite a newer one. Display-only, so a lock left by a killed writer is stolen after 2s.
-function displayLock(root, record, operation) {
-  const file = record.replace(/\.json$/, '.lock'), pause = new Int32Array(new SharedArrayBuffer(4));
-  fs.mkdirSync(path.dirname(file), { recursive: true }); safe(root, path.relative(root, file));
-  for (let attempt = 0; ; attempt++) {
-    let fd;
-    try { fd = fs.openSync(file, 'wx', 0o600); }
-    catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      try { if (Date.now() - fs.lstatSync(file).mtimeMs > 2000) { fs.unlinkSync(file); continue; } } catch {}
-      check(attempt < 400, 'Display record busy.'); Atomics.wait(pause, 0, 0, 5); continue;
-    }
-    try { return operation(); } finally { fs.closeSync(fd); try { fs.unlinkSync(file); } catch {} }
-  }
-}
-// A choice dialog the user answered with their own words (a question, an opinion, "Chat about this") turns into a
-// conversation while the decision stays open. The console shows that, calmly, until a later dialog gets a real choice.
-// Display evidence only: it never holds, grants or reopens work.
-const discussionFile = (root, role) => { roleCheck(role); return safe(root, '.harness/live', `${role}-discussion.json`); };
-export function discussionState(root, role) {
-  const file = discussionFile(root, role); if (!exists(file)) return null;
-  const v = json(file, 8192);
-  check(v.role === role && typeof v.question === 'string' && v.question.length <= 2000 && Number.isSafeInteger(v.at) && v.at > 0 && LIVE_SOURCES.includes(v.source), 'Invalid discussion state.');
-  return v;
-}
-export function setDiscussion(root, role, question, { at = Date.now(), source } = {}) {
-  check(LIVE_SOURCES.includes(source), 'Invalid live source.'); check(Number.isSafeInteger(at) && at > 0, 'Invalid discussion time.');
-  const file = discussionFile(root, role);
-  return displayLock(root, file, () => {
-    let current = null; try { current = discussionState(root, role); } catch {}
-    if (current && current.at > at) return current;
-    if (question === null) { fs.rmSync(file, { force: true }); return null; }
-    check(typeof question === 'string' && question.trim(), 'Discussion question required.');
-    // The first question of a conversation stays: later free-text answers continue the same open decision.
-    const record = { role, question: current?.question ?? question.trim().slice(0, 1000), at: current?.at ?? at, source };
-    atomic(root, file, encode(record)); return record;
-  });
-}
-// A Claude role hears requests only through its background `listen`. The waiter records its pid so the Stop hook and the
-// console can tell a role that waits from one whose turn ended (API error, forgotten reopen) without one.
-const waiterFile = (root, role) => { roleCheck(role); return safe(root, '.harness/live', `${role}-waiter.json`); };
-export function registerWaiter(root, role, pid = process.pid) { atomic(root, waiterFile(root, role), encode({ pid })); }
-export function releaseWaiter(root, role, pid = process.pid) {
-  const file = waiterFile(root, role);
-  try { if (json(file, 256).pid === pid) fs.rmSync(file, { force: true }); } catch {}
-}
-export function waiterAlive(root, role) {
-  let pid; try { pid = json(waiterFile(root, role), 256).pid; } catch { return false; }
-  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); } catch (error) { if (error.code !== 'EPERM') return false; }
-  // A killed waiter leaves its record behind; the pid may since belong to another process.
-  try { return execFileSync('ps', ['-p', String(pid), '-o', 'command='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).includes(`listen ${role}`); }
-  catch { return false; }
-}
-// Whether the current turn answers the harness's own launch prompt; that reply needs no user check.
-const turnFile = (root, role) => { roleCheck(role); check(readLayout(root).roles.includes(role), 'Role not selected.'); return safe(root, '.harness/live', `${role}-turn.json`); };
-export function setTurn(root, role, bootstrap) { atomic(root, turnFile(root, role), encode({ bootstrap: bootstrap === true })); }
-export function bootstrapTurn(root, role) { const file = turnFile(root, role); return exists(file) && json(file, 256).bootstrap === true; }
-export function setLive(root, role, state, { tool, at = Date.now(), source } = {}) {
-  check(LIVE_STATES.includes(state), 'Invalid live state.'); check(LIVE_SOURCES.includes(source), 'Invalid live source.');
-  check(tool === undefined || matches(LIVE_TOOL, tool), 'Invalid live tool.'); check(Number.isSafeInteger(at) && at > 0, 'Invalid live time.');
-  return displayLock(root, liveFile(root, role), () => {
-    let current = null; try { current = liveState(root, role); } catch {}
-    if (current && current.at > at) return current;
-    const record = { role, state, ...(tool ? { tool } : {}), at, source };
-    atomic(root, liveFile(root, role), encode(record)); return record;
-  });
 }

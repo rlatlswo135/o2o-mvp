@@ -19,7 +19,7 @@ node .harness/bin/c2h.mjs tool c2h_plan_next <<'JSON'
 JSON
 ```
 
-- 인자 이름은 문서의 이름 그대로다: `story`, `summary`, `directions`([{label,description}]), `scope`("product"|"story"|"existing"), `noMockup`, `report`, `response`, `design`, `preview`, `needsPlanning`, `requestId`, `review`, `report`, `contract`, `criterion`, `outcome`, `evidence`, `answers`, `proposal`, `taskId`. `c2h_refactor_next`의 두 번째 호출에는 첫 반환의 `taskId`를 쓰고 proposal을 다시 제출하지 않는다. reviewer의 `c2h_refactor_review`는 `taskId`·`review`를 받는다.
+- 인자 이름은 문서의 이름 그대로다: `story`, `summary`, `directions`([{label,description}]), `scope`("product"|"story"|"existing"), `noMockup`, `report`, `response`, `design`, `preview`, `needsPlanning`, `requestId`, `review`, `proposal`, `taskId`, `mode`, `roles`(문구 배열). `c2h_refactor_next`의 두 번째 호출에는 첫 반환의 `taskId`를 쓰고 proposal을 다시 제출하지 않는다. reviewer의 `c2h_refactor_review`는 `taskId`·`review`를 받는다.
 - 출력은 JSON이다. `Error:`가 나오면 원인을 사용자에게 알리고 임의 우회하지 않는다.
 
 ### 선택이 필요한 도구 — 두 번 호출한다
@@ -31,6 +31,7 @@ JSON
 3. 답이 없거나 질문이 닫히면 선택이 아니다. 사용자가 재개할 때까지 기다리고 승인 선택을 스스로 만들지 않는다.
    보기 대신 질문·의견을 적었거나 'Chat about this'·논의하기를 골랐으면 FLOW 원칙의 **선택창 중 대화**를 따른다: 본문으로 답하고 선택창 없이 기다리며, 사용자가 정하면 도구를 다시 불러 선택창을 연다.
 4. 두 번째 호출이 '바뀌었다'는 오류를 내면 새 범위를 보여 주고 처음부터 다시 묻는다.
+5. `c2h_plan_next`의 첫 `action: "choose"`는 진행 방식이다(FLOW **자동 진행** 1). 고른 문구를 `mode`로, `token`과 함께 넣어 다시 호출한다. 자동 진행이면 그 호출로 추천 인계와 끝 검토 역할까지 저장된다. 단위마다 확인이면 다음 행동 메뉴가 한 번 더 오고, `mode`·`token`은 그대로 두고 고른 문구를 `choice`로 더해 다시 호출한다. 넘길 대상이 없으면 진행 방식 없이 메뉴만 온다. 반환된 `how`가 그 단계의 방법이다.
 
 ### 계획 사전 검토 — `c2h_plan_review`
 

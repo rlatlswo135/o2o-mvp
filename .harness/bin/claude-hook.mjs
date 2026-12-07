@@ -16,6 +16,9 @@ function assertSession(root, role, input) {
   if (expected && runtime.workSession(root, role)?.owner !== expected) throw new Error('Native role session changed. Do not act on an old prompt or delivery; rejoin the current session.');
 }
 function holdWork(root, role, state, note) {
+  // The executor's work is recorded by its waiter, not accepted per turn: an automatic hold would never be lifted and
+  // the board would show "사용자 재개 대기" while it keeps working. Only a provider failure hands the scope back to it.
+  if (role === 'executor' && state !== 'ready') return;
   const session = runtime.workSession(root, role);
   if (!session) return;
   for (const task of runtime.roleWork(root, role).obligations ?? []) if (task.owner === session.owner && ['running', 'offered'].includes(task.status))

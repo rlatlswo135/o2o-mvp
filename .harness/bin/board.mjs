@@ -4,13 +4,13 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import * as runtime from './runtime.mjs';
 import { readLayout } from './layout.mjs';
-import { liveRoles, sessionName, presentRole, consoleState, tabReturn, fitBoard, captureRole, typeRole } from './launch.mjs';
+import { liveRoles, sessionName, presentRole, consoleState, tabReturn, fitBoard, captureRole, typeRole, respawnRole } from './launch.mjs';
 import { fit, columns, clean } from './terminal.mjs';
 import { renderConsole, colorMode, visualOrder } from './console-ui.mjs';
-import { roleAlert, roleStatus, pose, pipeline, quietTracker, stallTracker, reviveTracker } from './signals.mjs';
+import { roleAlert, roleStatus, pose, pipeline, quietTracker, stallTracker, reviveTracker, freshRoles } from './signals.mjs';
 import { displayUsage } from './usage.mjs';
 import { workflowLabel } from './workflow.mjs';
-import { designSkillProblem } from './design-skills.mjs';
+import { designSkillProblem, webGuidanceProblem, qaSkillProblem } from './skills.mjs';
 export { fit } from './terminal.mjs';
 
 // Presentation only: role ownership and unfinished work come from runtime's common projection.
@@ -60,6 +60,10 @@ export function boardState(root, { env = process.env, live = () => liveRoles(roo
   }
   const designer = roles.find(row => row.role === 'designer');
   if (designer && !designer.alert) designer.alert = designSkillProblem(root);
+  const executor = roles.find(row => row.role === 'executor');
+  if (executor && !executor.alert) executor.alert = webGuidanceProblem(root);
+  const qa = roles.find(row => row.role === 'qa');
+  if (qa && !qa.alert) qa.alert = qaSkillProblem(root);
   const diagnostics = runtime.diagnose(root), stories = runtime.storyIndex(root);
   if (diagnostics.error) issue(diagnostics.error);
   if (diagnostics.busy) attention.push(diagnostics.next);
@@ -207,7 +211,9 @@ export async function showConsole(root, { input = process.stdin, output = proces
   const present = tmux.present ?? ((role, focus) => presentRole(root, role, { focus, env }));
   const where = tmux.state ?? (() => consoleState(root, { env })), live = tmux.roles ?? (() => liveRoles(root, env));
   const track = quietTracker({ capture: tmux.capture ?? (role => captureRole(root, role, { env, history: 0 })) }), stall = stallTracker();
-  const revive = reviveTracker({ screen: tmux.screen ?? (role => captureRole(root, role, { env, history: 0, escapes: true })), type: tmux.type ?? ((role, text) => typeRole(root, role, text, { env })) });
+  const screen = tmux.screen ?? (role => captureRole(root, role, { env, history: 0, escapes: true }));
+  const revive = reviveTracker({ screen, type: tmux.type ?? ((role, text) => typeRole(root, role, text, { env })) });
+  const respawn = tmux.respawn ?? (role => respawnRole(root, role, { env }));
   const ping = notify ?? notifyUser({ output }), alerts = alertNotifier(ping, env), color = colorMode(env);
   const errors = {}, timers = [], wasRaw = input.isRaw, wasFlowing = input.readableFlowing === true;
   // painted: rows on screen (null: unknown), so a frame rewrites only the rows that changed. celebrated: the done story at the last refresh.
@@ -290,6 +296,8 @@ export async function showConsole(root, { input = process.stdin, output = proces
     if (next.action === 'dismiss') {
       // Back to the roles with the planner picked: the next story starts there.
       attempt('action', '완료 확인 기록 실패', () => runtime.clearCompletion(root, victory.story));
+      // The next story starts on empty contexts: every idle role but the planner is restarted (signals.mjs freshRoles).
+      attempt('action', '역할 컨텍스트 비우기 실패', () => { for (const role of freshRoles(state.roles, screen)) respawn(role); });
       victory = null; clearTimeout(pending); pending = null;
       if (roles().includes('planner')) { cursor = roles().indexOf('planner'); show('planner', false); }
       painted = null;

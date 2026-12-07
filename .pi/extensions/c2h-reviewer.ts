@@ -120,42 +120,19 @@ export default function (pi: ExtensionAPI) {
   let completionBefore: { story: string; requestId: string; digest?: string } | undefined, completionSelectionShown = false;
   let reportBefore: { requestId: string; story: string; files: Map<string, string> } | undefined, reportSelectionShown = false;
   let refactorBefore: { task: string; files: Map<string, string> } | undefined;
-  const reportPattern = (role: string) => new RegExp(`^${role === "reviewer" ? "review" : role === "designer" ? "design-review" : role === "refactor" ? "refactor" : "qa"}-[1-9][0-9]*\\.md$`);
   function draftFiles(root: string, story: string, role: string) {
-    const storyFolder = path.dirname(storyFile(root, story));
-    return new Map([storyFolder, path.join(storyFolder, "records")].filter(folder => fs.existsSync(folder)).flatMap(folder =>
-      fs.readdirSync(folder).filter(name => reportPattern(role).test(name)).map(name => {
-        const file = path.join(folder, name);
-        if (fs.realpathSync(file) !== file || !fs.lstatSync(file).isFile()) throw new Error("Invalid report draft path.");
-        return [path.relative(root, file), hash(file)] as [string, string];
-      })));
+    return new Map(Object.entries(cli<{ files: Record<string, string> }>(root, "role-drafts", story, "--role", role).files));
   }
-  // Review drafts of the active independent refactor (its folder holds proposal, report and review-N.md).
+  // Review drafts of the active independent refactor (shared with claude-role via c2h CLI).
   function refactorDrafts(root: string, task: string) {
-    if (!/^\d{8}T\d{12}Z-[a-f0-9]{12}$/.test(task)) throw new Error("Invalid refactor task ID.");
-    const folder = path.join(root, ".harness/refactor", task);
-    if (!fs.existsSync(folder)) return new Map<string, string>();
-    return new Map(fs.readdirSync(folder).filter(name => reportPattern("reviewer").test(name)).map(name => {
-      const file = path.join(folder, name);
-      if (fs.realpathSync(file) !== file || !fs.lstatSync(file).isFile()) throw new Error("Invalid report draft path.");
-      return [path.relative(root, file), hash(file)] as [string, string];
-    }));
+    return new Map(Object.entries(cli<{ files: Record<string, string> }>(root, "role-drafts", "--task", task).files));
   }
   // Fixed path: compaction deletes story.md, so this must not go through storyFile.
   const resultDraft = (story: string) => `.harness/stories/${story}/records/result-draft.md`;
   // Designer → planner requirement rounds for one story; past the limit the designer asks the user instead of looping.
   const MAX_FEEDBACK_ROUNDS = 3;
   function feedbackRounds(root: string, story: string) {
-    let rounds = 0;
-    for (const folder of [".harness/inbox/planner", ".harness/inbox/planner/processed"]) {
-      const dir = path.join(root, folder);
-      if (!fs.existsSync(dir)) continue;
-      for (const name of fs.readdirSync(dir)) {
-        if (!/^\d{8}T\d{12}Z-[a-f0-9]{12}\.json$/.test(name)) continue;
-        try { const message = JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")); if (message.story === story && planningFeedback(message)) rounds++; } catch { /* unreadable records are not rounds */ }
-      }
-    }
-    return rounds;
+    return cli<{ rounds: number }>(root, "feedback-rounds", story).rounds;
   }
   // Planner side of the designer round-trip: the feedback being answered and the checkpoint it started from.
   let feedbackPending: { story: string; id: string; checkpoint: string } | undefined, feedbackReminderSent = false;
@@ -267,8 +244,16 @@ export default function (pi: ExtensionAPI) {
     const team = cli<{ roles: string[]; selected?: string[] }>(root, "roles", story), roles = team.roles, selectedRoles = team.selected ?? roles;
     const { title, choices, missing } = cli<{ title: string; choices: { action: string; target?: string; label: string; next?: string }[]; missing?: string }>(root, "plan-options", story);
     if (missing) throw new Error(missing);
-    const selected = await questionSelect(ctx, title, choices.map(choice => choice.label), { signal });
-    const choice = signal?.aborted ? undefined : choices.find(choice => choice.label === selected);
+    // Unified 1-step menu: normal recommended handoff first, auto-mode recommended handoff right behind it.
+    const recommended = choices.find(choice => choice.target);
+    const options = cli<{ mode: { title: string; options: { auto: boolean; label: string }[] }; review: string[] }>(root, "auto-options", story);
+    const autoOption = options.mode.options.find(option => option.auto);
+    type UnifiedChoice = { action: string; target?: string; label: string; auto?: boolean };
+    const unified: UnifiedChoice[] = recommended && autoOption
+      ? [choices[0], { action: recommended.action, target: recommended.target, auto: true, label: autoOption.label }, ...choices.slice(1)]
+      : choices;
+    const selected = await questionSelect(ctx, title, unified.map(choice => choice.label), { signal });
+    const choice = signal?.aborted ? undefined : unified.find(item => item.label === selected);
     if (!choice?.target) return result(choice?.action ?? "cancel");
     if (hash(file) !== before) throw new Error("Story changed while choosing; show the new scope and ask again.");
     if (JSON.stringify(cli<DesignState>(root, "design-status", story)) !== JSON.stringify(designState)) throw new Error("Design changed while choosing; ask again.");
@@ -278,18 +263,21 @@ export default function (pi: ExtensionAPI) {
     const afterTeam = cli<{ roles: string[]; selected?: string[] }>(root, "roles", story);
     if (!afterTeam.roles.includes(choice.target)) throw new Error("Recipient is no longer running; no handoff saved.");
     if (JSON.stringify(afterTeam.selected ?? afterTeam.roles) !== JSON.stringify(selectedRoles)) throw new Error("Selected roles changed while choosing; ask again.");
+    const auto = Boolean(choice.auto), autoRoles = auto ? options.review : [];
+    cli(root, "auto", story, ...(auto ? ["--roles", autoRoles.join(",") || "none"] : ["--off"]));
+    const autoNote = auto ? ` 자동 진행: 추천대로 ${choice.target === "designer" ? "디자이너" : "실행자"}에게 넘겼고 완료 직전까지 묻지 않고 진행한다. 끝 검토: ${autoRoles.join(", ") || "없음"}.` : "";
     if (choice.action === "design") {
       const sent = cli(root, "send", "--from", "planner", "--to", "designer", "--story", story,
         "--message", JSON.stringify({ type: "c2h_design_request", story_hash: before,
           message: `.harness/stories/${story}/story.md 범위의 화면·상호작용 설계 요청. 사용자와 방향만 고른 뒤 design.md·preview.html 한 벌을 만든다. 요구 변경은 플래너와 자동으로 주고받고, 확정된 설계는 이 스토리 범위 그대로 실행자에게 자동 인계된다. 소스·story.md·checkpoint 변경 금지.` }));
-      return result("design", `설계 요청 저장: ${sent.id}. 디자이너가 사용자와 방향을 고른 뒤 설계·미리보기를 만든다. 이후 플래너 재검토와 실행자 인계는 자동이며, 이 선택이 확정 설계의 구현 승인이다.`);
+      return result("design", `설계 요청 저장: ${sent.id}. 디자이너가 사용자와 방향을 고른 뒤 설계·미리보기를 만든다. 이후 플래너 재검토와 실행자 인계는 자동이며, 이 선택이 확정 설계의 구현 승인이다.${autoNote}`);
     }
     if (JSON.stringify(cli<DesignState>(root, "design-status", story).ready) !== JSON.stringify(acceptedDesign)) throw new Error("Design changed while choosing; ask again.");
     const designArgs = acceptedDesign ? ["--design", acceptedDesign.design.file, "--preview", acceptedDesign.design.preview,
       "--design-hash", acceptedDesign.design.hash, "--preview-hash", acceptedDesign.design.preview_hash] : [];
     const sent = cli(root, "handoff", story, "--approved", "--story-hash", before, ...designArgs);
     pi.appendEntry("c2h-context", { key: `planned:${story}` });
-    return result("handoff", `승인된 스토리 인계 저장: ${sent.id}. 수신·착수는 실행자의 ack/체크포인트로 확인한다. 저장만으로 구현 완료나 수신을 주장하지 않는다.`);
+    return result("handoff", `승인된 스토리 인계 저장: ${sent.id}. 수신·착수는 실행자의 ack/체크포인트로 확인한다. 저장만으로 구현 완료나 수신을 주장하지 않는다.${autoNote}`);
   }
 
   pi.registerTool({
@@ -299,7 +287,7 @@ export default function (pi: ExtensionAPI) {
     async execute(_id, params, signal, _onUpdate, ctx) {
       const root = roleRoot(ctx, "qa"); if (signal?.aborted) return result("cancel");
       const workspace = cli<{ product: string; limitation: string }>(root, "verification-workspace", params.requestId);
-      return result("prepared", `독립 검증 제품 복사본: ${workspace.product}. C2H_SUBJECT를 이 경로로 지정한다. QA 전용 복사본에서 허용된 build/start와 story.md 완료 조건의 브라우저 시나리오를 실행한다. 승인된 비운영 데이터만 사용하며 source tree는 수정하지 않는다. ${workspace.limitation}`);
+      return result("prepared", `독립 검증 제품 복사본: ${workspace.product}. C2H_SUBJECT를 이 경로로 지정한다. QA 전용 복사본에서 허용된 build/start와 story.md 완료 조건의 실제 제품 시나리오(브라우저·데스크톱/Tauri·API·CLI)를 실행한다. 승인된 비운영 데이터만 사용하며 source tree는 수정하지 않는다. ${workspace.limitation}`);
     },
   });
 
@@ -320,8 +308,9 @@ export default function (pi: ExtensionAPI) {
     const file = path.resolve(root, summary);
     if (file !== path.join(root, resultDraft(story)) || fs.realpathSync(file) !== file)
       throw new Error("Save the completion summary as records/result-draft.md in this story.");
-    const completed = cli<{ result: string }>(root, "compact-story", story, "--summary", summary, "--summary-hash", hash(file), "--approved");
-    return result("finalized", `완료 결과 확정: ${completed.result}. 나머지 스토리 파일은 정리됐다. 사용자에게 이 경로와 한 일을 짧게 알린다. .harness/stories/index.md에 예정 스토리가 남아 있으면 의존성이 풀린 다음 것 하나를 한 줄로 제안하고 답을 기다린다. 사용자가 정하기 전에는 계획을 시작하지 않는다. planning_request ${state.message.id}는 다음 스토리의 planning checkpoint 저장 후 ack한다.`);
+    const completed = cli<{ result: string; commit?: string; commit_skipped?: string }>(root, "compact-story", story, "--summary", summary, "--summary-hash", hash(file), "--approved");
+    const delivery = completed.commit ? `로컬 커밋: ${completed.commit}. 푸시하지 않았다.` : `로컬 커밋 없음: ${completed.commit_skipped ?? "이미 확정된 결과"}.`;
+    return result("finalized", `완료 결과 확정: ${completed.result}. 나머지 스토리 파일은 정리됐다. ${delivery} 사용자에게 이 경로와 한 일, 커밋 결과를 짧게 알린다. .harness/stories/index.md에 예정 스토리가 남아 있으면 의존성이 풀린 다음 것 하나를 한 줄로 제안하고 답을 기다린다. 사용자가 정하기 전에는 계획을 시작하지 않는다. planning_request ${state.message.id}는 다음 스토리의 planning checkpoint 저장 후 ack한다.`);
   }
 
   pi.registerTool({
@@ -384,8 +373,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   // After the user's direction choice the designer never waits on the user: requirement questions go to the planner and a
-  // settled design goes to the executor. The menu remains only when the next role is missing, a QA contract is still being
-  // prepared, or the planner round-trip limit is reached.
+  // settled design goes to the executor. The menu remains only when the next role is missing or the planner round-trip limit is reached.
   async function designNext(story: string, ctx: ExtensionContext, signal?: AbortSignal, needsPlanning = false) {
     designSelectionShown = true;
     const { root, revision } = planningScope(story, ctx, "designer");
@@ -395,7 +383,7 @@ export default function (pi: ExtensionAPI) {
     needsPlanning ||= ready.needs_planning === true;
     const team = cli<{ roles: string[]; selected?: string[] }>(root, "roles", story), roles = team.roles, selectedRoles = team.selected ?? roles;
     const rounds = feedbackRounds(root, story);
-    const refactor = cli<State>(root, "resume", "designer").refactor ?? null;
+    const resumed = cli<State & { auto_mode?: unknown }>(root, "resume", "designer"), refactor = resumed.refactor ?? null;
     const planning = () => {
       const sent = cli(root, "send", "--from", "designer", "--to", "planner", "--story", story, "--message", JSON.stringify({ type: "c2h_plan_feedback", story_hash: revision, design: ready.design,
         message: "design.md의 '남은 결정'에 적힌 요구사항·범위 질문을 검토해 story.md에 반영한다. 사용자 결정이 필요한 것만 사용자에게 묻는다. 구현 승인 아님." }));
@@ -408,6 +396,9 @@ export default function (pi: ExtensionAPI) {
     };
     if (needsPlanning && roles.includes("planner") && rounds < MAX_FEEDBACK_ROUNDS) return planning();
     if (!needsPlanning && roles.includes("executor") && !refactor) return handoff();
+    // On auto the round limit asks nobody: the open questions go into the design and the design goes to the executor.
+    if (needsPlanning && resumed.auto_mode && roles.includes("planner") && roles.includes("executor") && !refactor)
+      return result("auto_handoff", "자동 진행: 플래너 왕복이 3회를 넘었다. 사용자에게 묻지 않는다. 남은 요구 질문을 design.md '남은 결정'에 '자동 진행으로 넘김: 질문 / 설계에서 택한 기본값'으로 적고, needsPlanning=false로 c2h_design_next를 다시 호출해 실행자에게 넘긴다.");
     const reason = needsPlanning ? (roles.includes("planner") ? `플래너 재검토 ${rounds}회 반복 — 직접 결정 필요` : "플래너 미실행") : refactor ? `독립 리팩터링 ${refactor.id} 진행 중 — 끝난 뒤 실행자 인계` : "실행자 미실행";
     if (!ctx.hasUI) throw new Error(`Automatic design handoff stopped (${reason}); selection UI unavailable.`);
     const choices = [
@@ -470,10 +461,10 @@ export default function (pi: ExtensionAPI) {
 
   // The Pi stand-in for Claude's AskUserQuestion, which the role docs and FLOW name for every user decision
   // (executor and refactor; the reviewer uses it for the user's choice of findings to fix).
-  // Pi has only a single-choice dialog, so multiple choice toggles one option per pick until the user finishes.
+  // Multiple choice opens questionMulti: Space toggles a row, Enter submits, and the first row selects everything.
   if (["executor", "refactor", "reviewer"].includes(process.env.C2H_ROLE ?? "")) pi.registerTool({
     name: "c2h_ask", label: "사용자 선택",
-    description: "Pi executor and refactor: the native choice dialog wherever the role docs/FLOW say AskUserQuestion. Shows the exact options (2-8 distinct) as one single choice, or with multiple=true lets the user toggle options and finish (default none selected). With an input label (single or multiple), one more row opens a text field and the typed text comes back as the user's own words (the unit gate's 수정 요청, or a question that turns the choice into a conversation). Returns the chosen option text as data. Cancel/empty/no UI is never a choice or approval; the current work then waits for the user's explicit /harness resume.",
+    description: "Pi executor and refactor: the native choice dialog wherever the role docs/FLOW say AskUserQuestion. Shows the exact options (2-8 distinct) as one single choice, or with multiple=true lets the user toggle options with Space and submit with Enter (default none selected; the dialog adds its own '전체 선택' first row, so never pass a select-all option). With an input label (single or multiple), one more row opens a text field and the typed text comes back as the user's own words (the unit gate's 수정 요청, or a question that turns the choice into a conversation). Returns the chosen option text as data. Cancel/empty/no UI is never a choice or approval; the current work then waits for the user's explicit /harness resume.",
     parameters: { type: "object", properties: { question: { type: "string", minLength: 1, maxLength: 2000 },
       options: { type: "array", minItems: 1, maxItems: 8, items: { type: "string", minLength: 1, maxLength: 300 } }, multiple: { type: "boolean" }, input: { type: "string", minLength: 1, maxLength: 100 } },
       required: ["question", "options"], additionalProperties: false } as const,
@@ -503,17 +494,9 @@ export default function (pi: ExtensionAPI) {
         discussion(ctx, params.question);
         return { content: [{ type: "text" as const, text: `사용자 직접 입력(데이터, 사용자의 말): ${JSON.stringify(typed)}. 아직 고르지 않았다. 질문·의견이면 FLOW 원칙의 '선택창 중 대화'대로 본문으로 답하고 c2h_ask를 다시 열지 않는다. 사용자가 정하면 그때 선택창을 다시 연다.` }], details: { action: "text", text: typed } };
       };
-      const picked = new Set<string>();
-      for (;;) {
-        const rows = options.map(option => `${picked.has(option) ? "[x]" : "[ ]"} ${option}`), finish = `선택 완료 (${picked.size}개)`;
-        const selected = await questionSelect(ctx, `${params.question}\n항목을 골라 켜고 끈 뒤 '선택 완료'를 고른다.`, [...rows, finish, ...(input ? [input] : [])], { signal });
-        if (signal?.aborted || selected === undefined) return cancelled();
-        if (selected === finish) return chosen(options.filter(option => picked.has(option)));
-        if (input && selected === input) return typedAnswer();
-        const option = options[rows.indexOf(selected)];
-        if (option === undefined) return cancelled();
-        if (picked.has(option)) picked.delete(option); else picked.add(option);
-      }
+      const answer = await questionMulti(ctx, params.question, options, { signal, input });
+      if (signal?.aborted || !answer) return cancelled();
+      return "picked" in answer ? chosen(answer.picked) : typedAnswer();
     },
   });
 
@@ -817,6 +800,104 @@ export default function (pi: ExtensionAPI) {
     const answer = await ask(ctx, () => ctx.ui.select(title, options, uiOptions), undefined, uiOptions?.signal);
     if (answer !== undefined && !uiOptions?.signal?.aborted) discussion(ctx, TALK.test(answer) ? title : null);
     return answer;
+  };
+  // Multiple choice. On Pi's custom screen Space toggles the highlighted row and Enter submits what is checked (as Claude's
+  // multi-select does); the first row checks or clears every option, and Enter on the input row opens the text field.
+  // Without a custom screen (not a TUI, or pi-tui did not load) each pick of the single-choice dialog toggles one row
+  // until '선택 완료'. Returns the checked options, { input: true } for the input row, or undefined when cancelled.
+  const ALL = "전체 선택";
+  type MultiAnswer = { picked: string[] } | { input: true } | undefined;
+  const questionMulti = async (ctx: ExtensionContext, title: string, options: string[], extra: { signal?: AbortSignal; input?: string; emptyNote?: string } = {}): Promise<MultiAnswer> => {
+    const { signal, input, emptyNote = "" } = extra;
+    const picked = new Set<string>();
+    const toggle = (row: string) => {
+      if (row === ALL) { const all = picked.size === options.length; picked.clear(); if (!all) options.forEach(option => picked.add(option)); }
+      else if (picked.has(row)) picked.delete(row); else picked.add(row);
+    };
+    const box = (row: string) => (row === ALL ? picked.size === options.length : picked.has(row)) ? "[x]" : "[ ]";
+    const count = () => `${picked.size}개${picked.size ? "" : emptyNote}`;
+    const tuiLib = ctx.mode === "tui" && typeof ctx.ui.custom === "function" ? await import("@earendil-works/pi-tui").catch(() => undefined) : undefined;
+    if (tuiLib) {
+      const rows = [ALL, ...options, ...(input ? [input] : [])];
+      const answer = await ask<MultiAnswer>(ctx, () => ctx.ui.custom<MultiAnswer>((tui, theme, keybindings, done) => {
+        let cursor = 0, cache: string[] | undefined, closed = false;
+        const finish = (value: MultiAnswer) => { if (closed) return; closed = true; signal?.removeEventListener("abort", abort); done(value); };
+        const abort = () => finish(undefined);
+        if (signal?.aborted) queueMicrotask(abort); else signal?.addEventListener("abort", abort, { once: true });
+        const refresh = () => { cache = undefined; tui.requestRender(); };
+        const onInput = () => input !== undefined && cursor === rows.length - 1;
+        return {
+          render(width: number) {
+            if (cache) return cache;
+            const full = Math.max(1, width), lines: string[] = [];
+            const wrapRow = (prefix: string, text: string, indent = prefix.length) => {
+              const wrapped = text.split("\n").flatMap(line => tuiLib.wrapTextWithAnsi(line, Math.max(1, full - indent)));
+              return (wrapped.length ? wrapped : [""]).map((line, index) => tuiLib.truncateToWidth(`${index ? " ".repeat(indent) : prefix}${line}`, full));
+            };
+            const termRows = (tui as { terminal?: { rows?: number } }).terminal?.rows ?? 32;
+            const maxTitleLines = Math.max(2, Math.min(6, Math.floor(termRows * 0.16)));
+            const maxOptionLines = Math.max(5, Math.min(12, Math.floor(termRows * 0.34)));
+
+            lines.push(theme.fg("accent", "─".repeat(full)));
+            const titleLines = wrapRow(" ", theme.fg("text", title));
+            if (titleLines.length > maxTitleLines) {
+              lines.push(...titleLines.slice(0, maxTitleLines - 1), theme.fg("dim", ` … (+${titleLines.length - maxTitleLines + 1}줄 · 위 대화 스크롤로 전문 확인)`));
+            } else {
+              lines.push(...titleLines);
+            }
+            lines.push("");
+
+            // Render a sliding window centered on `cursor` so the transcript above stays spacious & scrollable.
+            const renderedRows = rows.map((row, index) => {
+              const here = index === cursor, mark = input !== undefined && index === rows.length - 1 ? " ✎ " : box(row);
+              return wrapRow(`${here ? theme.fg("accent", "> ") : "  "}${theme.fg(here ? "accent" : "text", mark)} `, theme.fg(here ? "accent" : row === ALL ? "muted" : "text", row), 6);
+            });
+            let start = cursor, end = cursor + 1, used = renderedRows[cursor].length;
+            while (start > 0 || end < renderedRows.length) {
+              let progressed = false;
+              if (end < renderedRows.length && used + renderedRows[end].length <= maxOptionLines) {
+                used += renderedRows[end].length; end++; progressed = true;
+              }
+              if (start > 0 && used + renderedRows[start - 1].length <= maxOptionLines) {
+                start--; used += renderedRows[start].length; progressed = true;
+              }
+              if (!progressed) break;
+            }
+            if (start > 0) lines.push(theme.fg("dim", `  ▲ 위로 ${start}개 항목 더 있음`));
+            for (let i = start; i < end; i++) lines.push(...renderedRows[i]);
+            if (end < renderedRows.length) lines.push(theme.fg("dim", `  ▼ 아래로 ${renderedRows.length - end}개 항목 더 있음 (${cursor + 1}/${rows.length})`));
+
+            lines.push("");
+            lines.push(...wrapRow(" ", theme.fg("dim", onInput() ? "↑↓ 이동 • Enter 입력창 열기 • Esc 취소 • 휠로 위 대화 스크롤" : `↑↓ 이동 • Space 선택/해제 • Enter 제출 (${count()} 선택) • Esc 취소 • 휠로 위 대화 스크롤`)));
+            lines.push(theme.fg("accent", "─".repeat(full)));
+            return cache = lines;
+          },
+          invalidate() { cache = undefined; },
+          handleInput(data: string) {
+            if (keybindings.matches(data, "tui.select.up")) cursor = (cursor + rows.length - 1) % rows.length;
+            else if (keybindings.matches(data, "tui.select.down")) cursor = (cursor + 1) % rows.length;
+            else if (tuiLib.matchesKey(data, "space")) { if (!onInput()) toggle(rows[cursor]); }
+            else if (keybindings.matches(data, "tui.select.confirm")) return finish(onInput() ? { input: true } : { picked: options.filter(option => picked.has(option)) });
+            else if (keybindings.matches(data, "tui.select.cancel")) return finish(undefined);
+            else return;
+            refresh();
+          },
+          dispose() { signal?.removeEventListener("abort", abort); },
+        };
+      }), undefined, signal);
+      if (answer && "picked" in answer && !signal?.aborted) discussion(ctx, null);
+      return signal?.aborted ? undefined : answer;
+    }
+    for (;;) {
+      const rows = [ALL, ...options].map(row => `${box(row)} ${row}`), finish = `선택 완료 (${count()})`;
+      const selected = await questionSelect(ctx, `${title}\n항목을 골라 켜고 끈 뒤 '선택 완료'를 고른다.`, [...rows, finish, ...(input ? [input] : [])], { signal });
+      if (signal?.aborted || selected === undefined) return undefined;
+      if (selected === finish) return { picked: options.filter(option => picked.has(option)) };
+      if (input && selected === input) return { input: true };
+      const row = [ALL, ...options][rows.indexOf(selected)];
+      if (row === undefined) return undefined;
+      toggle(row);
+    }
   };
   const questionInput = (ctx: ExtensionContext, title: string, placeholder?: string, uiOptions?: { signal?: AbortSignal }) =>
     ask(ctx, () => ctx.ui.input(title, placeholder, uiOptions), undefined, uiOptions?.signal);

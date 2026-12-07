@@ -1,0 +1,13 @@
+{
+  "agent": "pi",
+  "mode": "auto",
+  "targets": [
+    "web"
+  ],
+  "browser": true,
+  "at": "2026-12-07T10:03:29.896Z",
+  "playwright-skill": {
+    "ref": "301af1e4f068147251832e9c8c85935c1a23d46a",
+    "ok": true
+  }
+}

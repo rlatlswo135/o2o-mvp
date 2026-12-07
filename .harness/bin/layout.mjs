@@ -8,17 +8,44 @@ export const AGENTS = Object.freeze(['claude', 'pi']);
 // Changing a default is an edit to this table. A project changes its own team with --agents ROLE=AGENT[:MODEL[:EFFORT]].
 export const DEFAULT_TEAM = Object.freeze({
   planner: { agent: 'claude', model: 'claude-fable-5-2', effort: 'medium' },
-  designer: { agent: 'claude', model: 'claude-fable-5-2', effort: 'high' },
+  designer: { agent: 'claude', model: 'claude-fable-5-2', effort: 'medium' },
   executor: { agent: 'claude', model: 'claude-opus-5-5', effort: 'high' },
-  reviewer: { agent: 'pi', model: 'openai-codex/gpt-6.2-sol', effort: 'medium' },
-  refactor: { agent: 'pi', model: 'openai-codex/gpt-6.2-sol', effort: 'medium' },
-  qa: { agent: 'pi', model: 'openai-codex/gpt-6.1-terra', effort: 'medium' },
+  reviewer: { agent: 'pi', model: 'openai/gpt-6.2-sol', effort: 'medium' },
+  refactor: { agent: 'pi', model: 'openai/gpt-6.2-sol', effort: 'medium' },
+  qa: { agent: 'pi', model: 'openai/gpt-6.1-terra', effort: 'medium' },
+});
+export const DEFAULT_ROLE_MODELS = Object.freeze({
+  planner: Object.freeze({
+    claude: Object.freeze({ model: 'claude-fable-5-2', effort: 'medium' }),
+    pi: Object.freeze({ model: 'openai/gpt-6.2-astra', effort: 'medium' }),
+  }),
+  executor: Object.freeze({
+    claude: Object.freeze({ model: 'claude-opus-5-5', effort: 'high' }),
+    pi: Object.freeze({ model: 'openai/gpt-6.2-sol', effort: 'high' }),
+  }),
+  reviewer: Object.freeze({
+    claude: Object.freeze({ model: 'claude-opus-5-5', effort: 'medium' }),
+    pi: Object.freeze({ model: 'openai/gpt-6.2-sol', effort: 'medium' }),
+  }),
+  designer: Object.freeze({
+    claude: Object.freeze({ model: 'claude-fable-5-2', effort: 'medium' }),
+    pi: Object.freeze({ model: 'openai/gpt-6.2-astra', effort: 'medium' }),
+  }),
+  qa: Object.freeze({
+    claude: Object.freeze({ model: 'claude-sonnet-5-5', effort: 'medium' }),
+    pi: Object.freeze({ model: 'openai/gpt-6.1-terra', effort: 'medium' }),
+  }),
+  refactor: Object.freeze({
+    claude: Object.freeze({ model: 'claude-opus-5-5', effort: 'medium' }),
+    pi: Object.freeze({ model: 'openai/gpt-6.2-sol', effort: 'medium' }),
+  }),
 });
 export const defaultAgent = role => DEFAULT_TEAM[role].agent;
+export const defaultRoleModel = (role, agent) => DEFAULT_ROLE_MODELS[role]?.[agent] ?? {};
 // What the setup picker offers per CLI. Any other model ID still works through --agents or .harness/models.json.
 export const MODEL_CHOICES = Object.freeze({
   claude: Object.freeze(['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']),
-  pi: Object.freeze(['openai-codex/gpt-6.2-sol', 'openai-codex/gpt-6.1-sol', 'openai-codex/gpt-6.1-terra']),
+  pi: Object.freeze(['openai/gpt-6.2-sol', 'openai/gpt-6.2-astra', 'openai/gpt-6.1-sol', 'openai/gpt-6.1-terra']),
 });
 export const EFFORT_CHOICES = Object.freeze({
   claude: Object.freeze(['low', 'medium', 'high', 'xhigh', 'max']),
@@ -75,6 +102,11 @@ function safePaths(root) {
   return { dir, file };
 }
 
+export function hasSavedLayout(root) {
+  const { file } = safePaths(root);
+  return fs.existsSync(file);
+}
+
 export function readLayout(root) {
   const { file } = safePaths(root);
   let data, fd;
@@ -105,20 +137,20 @@ function readModels(root) {
 }
 
 // Model and effort for a role launch. `.harness/models.json` holds the project's own choice per role; a role it leaves
-// out starts on its DEFAULT_TEAM model while it runs on its default agent, and on the CLI's own setting otherwise.
+// out starts on its per-role × per-agent default (DEFAULT_ROLE_MODELS).
 export function roleModel(root, role, agent) {
-  const { given } = readModels(root), { agent: usual, model, effort } = DEFAULT_TEAM[role];
-  return given[role] ?? (agent === usual ? { model, effort } : {});
+  const { given } = readModels(root);
+  return given[role] ?? { ...defaultRoleModel(role, agent) };
 }
 
 // Applies the model part of a team ({ ROLE: { agent, set? } }, or the --agents text): a given model/effort is saved for
 // the role, and a role moved to the other CLI without one drops its saved model, which belonged to the CLI it left.
-// A choice equal to what the role would start on anyway is not saved, so it keeps following DEFAULT_TEAM.
+// A choice equal to what the role would start on anyway is not saved, so it keeps following DEFAULT_ROLE_MODELS.
 // `before` is the agent each role had until now.
 export function saveModels(root, team, before = {}) {
   const { file, given } = readModels(root), next = { ...given };
   for (const [role, { agent, set }] of Object.entries(typeof team === 'string' ? parseTeam(team) : team)) {
-    const { agent: usual, model, effort } = DEFAULT_TEAM[role], fallback = agent === usual ? { model, effort } : {};
+    const fallback = defaultRoleModel(role, agent);
     if (set === undefined) { if (before[role] !== agent) delete next[role]; }
     else if (set.model === fallback.model && set.effort === fallback.effort) delete next[role];
     else next[role] = set;

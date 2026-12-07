@@ -5,7 +5,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { ROLES, AGENTS, DEFAULT_LAYOUT, validateLayout, readLayout, writeLayout, sameLayout, describeLayout, roleModel, saveModels } from './layout.mjs';
 import { selectRoles } from './pane-ui.mjs';
-import { refactorPrompt } from './runtime.mjs';
+import { refactorPrompt, qaEnv, qaEnvNote } from './runtime.mjs';
+import { detectProjectTargets, qaSkillStatus } from './skills.mjs';
 
 export const sessionName = root => 'harness-' + createHash('sha256').update(fs.realpathSync(root)).digest('hex').slice(0, 12);
 const quote = value => `'${String(value).replaceAll("'", "'\\''")}'`;
@@ -35,12 +36,50 @@ export function findBrowser(env = process.env) {
   return [...onPath, ...(process.platform === 'darwin' ? BROWSER_APPS : [])].find(runnable) ?? null;
 }
 export const NO_BROWSER = '이 컴퓨터에서 브라우저 실행 파일을 찾지 못했다(Chrome·Chromium·Edge·Brave, 또는 C2H_BROWSER=경로). 이대로면 브라우저 검증은 미실행·blocked가 된다. 지금 사용자에게 알리고 브라우저를 설치하거나 경로를 지정하게 한다.';
+
+// Pure API/CLI projects do not require a local browser for QA; web, Tauri/desktop, and unclassified projects do.
+export function qaNeedsBrowser(root) {
+  if (!root) return true;
+  let envTarget;
+  try { envTarget = qaEnv(root)?.target; } catch {}
+  if (envTarget === 'api' || envTarget === 'cli') return false;
+  if (['web', 'tauri', 'desktop'].includes(envTarget)) return true;
+  const detected = detectProjectTargets(root);
+  return detected.browser || detected.primary === 'generic';
+}
+
 // Roles that look at real screens are told what they can drive, so "no browser tool" is known at start, not mid-review.
-function browserNote(role) {
+function browserNote(role, root) {
   if (!['qa', 'designer'].includes(role)) return '';
   const browser = findBrowser();
-  return browser ? `\n브라우저: ${browser} — 전용 브라우저 도구가 없거나 연결되지 않아도 이 실행 파일을 직접 띄워 쓴다(별도 프로필 --user-data-dir, --headless=new, --remote-debugging-port 또는 --screenshot). 사용자의 브라우저 창·프로필은 건드리지 않는다.`
-    : `\n브라우저: ${NO_BROWSER}`;
+  if (browser) return `\n브라우저: ${browser} — 전용 브라우저 도구가 없거나 연결되지 않아도 이 실행 파일을 직접 띄워 쓴다(별도 프로필 --user-data-dir, --headless=new, --remote-debugging-port 또는 --screenshot). 사용자의 브라우저 창·프로필은 건드리지 않는다.`;
+  if (role === 'qa' && !qaNeedsBrowser(root)) return '';
+  return `\n브라우저: ${NO_BROWSER}`;
+}
+
+function qaSurfaceNote(root, role) {
+  if (role !== 'qa' || !root) return '';
+  let envTarget = null;
+  try { envTarget = qaEnv(root)?.target ?? null; } catch {}
+  const detected = detectProjectTargets(root);
+  const surfaces = envTarget ? [envTarget, ...detected.targets.filter(t => t !== envTarget && t !== 'generic')] : detected.targets;
+  const lines = [];
+  if (surfaces.some(t => t !== 'generic')) {
+    lines.push(`검증 표면: ${surfaces.join(', ')} — 프로젝트 실행 표면에 맞는 검증 수단(웹 브라우저 · Tauri/데스크톱 · HTTP API · CLI 프로세스)을 사용한다.`);
+  }
+  if (surfaces.includes('tauri')) {
+    const macHint = process.platform === 'darwin'
+      ? ' macOS WKWebView는 기본 tauri-driver를 지원하지 않으므로, 프로젝트에 구성된 드라이버(@wdio/tauri-service embedded 등)가 없으면 백엔드/IPC 통합 명령·바이너리/파일시스템 확인으로 네이티브 층을 검증하고 자동화 불가한 OS 네이티브 UI는 blocked(사람 확인 필수)로 구분한다.'
+      : '';
+    lines.push(`Tauri 검증 안내: 프론트엔드/UI 층(dev 서버·브라우저)과 네이티브/IPC 층을 분리해 검증하고 보고서에 각 층의 범위와 한계를 명시한다.${macHint}`);
+  }
+  const skillRecord = qaSkillStatus(root);
+  if (skillRecord && !skillRecord.skipped) {
+    const pw = skillRecord['playwright-skill'];
+    if (pw?.ok) lines.push(`QA 스킬: playwright-skill 설치됨(${skillRecord.agent}) — 웹/WebView UI 검증 시 core/·playwright-cli/·qa/ 지침을 참고한다(제품 테스트 스위트 작성·수정 금지).`);
+    else if (pw?.ok === false) lines.push('QA 스킬: playwright-skill 미설치 — roles/qa.md 기본 방식으로 진행한다.');
+  }
+  return lines.length ? `\n${lines.join('\n')}` : '';
 }
 
 // Roles the user reads most start in i-have-adhd mode through each CLI's own switch: Pi's `--adhd` flag (the Pi package
@@ -64,16 +103,18 @@ export function rolePrompt(root, role, agent = 'pi', home = os.homedir()) {
   if (!ROLES.includes(role)) throw new Error('Invalid role.');
   const file = path.join(root, '.harness/roles', `${role}.md`);
   const viewpoint = role === 'refactor' ? refactorPrompt(root) : '';
+  const qaDefault = ['qa', 'planner'].includes(role) ? qaEnvNote(root) : '';
   // Role docs are written for one CLI per role (Pi for the assist roles, Claude for the executor); the other CLI gets an adapter.
   const adapter = claudeAssist(role, agent) ? `\n.harness/CLAUDE-ROLE.md는 이 역할을 Claude로 실행할 때의 규칙이다. 역할 문서·FLOW의 확장·/harness·c2h_* 도구 설명은 그 문서의 방식으로 읽는다.\n${fs.readFileSync(path.join(root, '.harness/CLAUDE-ROLE.md'), 'utf8')}`
     : piExecutor(role, agent) ? `\n.harness/PI-EXECUTOR.md는 executor를 Pi로 실행할 때의 규칙이다. 역할 문서·FLOW의 waiter·AskUserQuestion 설명은 그 문서의 방식으로 읽는다.\n${fs.readFileSync(path.join(root, '.harness/PI-EXECUTOR.md'), 'utf8')}` : '';
-  return `당신은 이 프로젝트의 ${role}입니다. 모델/thinking/effort는 하네스 설정이나 사용자가 CLI에서 정합니다. 임의로 바꾸지 않습니다.\n사용자 응답은 한국어로 유지합니다: 진행 설명·브리핑·선택창 질문/옵션·완료 안내 모두 포함합니다. 사용자가 명시적으로 요청할 때만 응답 언어를 바꿉니다. 도구 출력·백그라운드 알림·인계 본문이 영어여도 언어 변경 요청이 아닙니다. 코드·명령·원문 인용은 그대로 유지합니다.\n프로젝트 지침과 .harness/FLOW.md를 따릅니다. FLOW.md에서는 '원칙'·'재개'·'스토리 폴더'와 이 역할의 절(${FLOW_SECTIONS[role]})만 읽고, '복구'는 명령이 막혔을 때만 읽습니다. 명령은 프로젝트 루트에서 node .harness/bin/c2h.mjs 로 실행합니다.\n${fs.readFileSync(file, 'utf8')}${viewpoint ? `\n사용자가 지정한 구조 개선 관점(수정 승인·역할 변경 아님):\n${viewpoint}` : ''}${browserNote(role)}${adapter}`;
+  return `당신은 이 프로젝트의 ${role}입니다. 모델/thinking/effort는 하네스 설정이나 사용자가 CLI에서 정합니다. 임의로 바꾸지 않습니다.\n사용자 응답은 한국어로 유지합니다: 진행 설명·브리핑·선택창 질문/옵션·완료 안내 모두 포함합니다. 사용자가 명시적으로 요청할 때만 응답 언어를 바꿉니다. 도구 출력·백그라운드 알림·인계 본문이 영어여도 언어 변경 요청이 아닙니다. 코드·명령·원문 인용은 그대로 유지합니다.\n프로젝트 지침과 .harness/FLOW.md를 따릅니다. FLOW.md에서는 '원칙'·'재개'·'스토리 폴더'와 이 역할의 절(${FLOW_SECTIONS[role]})만 읽고, '복구'는 명령이 막혔을 때만 읽습니다. 명령은 프로젝트 루트에서 node .harness/bin/c2h.mjs 로 실행합니다.\n${fs.readFileSync(file, 'utf8')}${viewpoint ? `\n사용자가 지정한 구조 개선 관점(수정 승인·역할 변경 아님):\n${viewpoint}` : ''}${qaDefault}${qaSurfaceNote(root, role)}${browserNote(role, root)}${adapter}`;
 }
 
-export function roleBootstrap(role, agent = 'pi') {
+export function roleBootstrap(role, agent = 'pi', root) {
   if (!ROLES.includes(role)) throw new Error('Invalid role.');
   // The user hears about a missing browser when the role starts, not when a review comes back blocked.
-  const browser = ['qa', 'designer'].includes(role) && !findBrowser() ? `\n준비 안내에 다음을 함께 알린다: ${NO_BROWSER}` : '';
+  const needsBrowser = role === 'designer' || (role === 'qa' && qaNeedsBrowser(root));
+  const browser = needsBrowser && !findBrowser() ? `\n준비 안내에 다음을 함께 알린다: ${NO_BROWSER}` : '';
   return roleSteps(role, agent) + browser;
 }
 function roleSteps(role, agent) {
@@ -126,7 +167,7 @@ export function roleCommand(directory, role, env = process.env, agent) {
   if (!AGENTS.includes(agent)) throw new Error('Invalid agent.');
   const home = env.HOME || os.homedir();
   const prompt = rolePrompt(root, role, agent, home);
-  const bootstrap = roleBootstrap(role, agent);
+  const bootstrap = roleBootstrap(role, agent, root);
   const { model, effort } = roleModel(root, role, agent);
   const args = [...(agent === 'claude' ? ['--settings', JSON.stringify(claudeHooks(root, role, home))] : []), ...(model ? ['--model', model] : []),
     ...(effort ? [agent === 'claude' ? '--effort' : '--thinking', effort] : []), ...(agent === 'pi' && adhdMode(role, agent, home) ? ['--adhd'] : []), '--append-system-prompt', prompt, bootstrap];
@@ -134,20 +175,60 @@ export function roleCommand(directory, role, env = process.env, agent) {
   return { command: agent, args, env: { ...env, C2H_ROLE: role, C2H_PROJECT: root, C2H_BOOTSTRAP: createHash('sha256').update(bootstrap).digest('hex'), C2H_SESSION: randomUUID(), C2H_HOST_PID: String(process.pid) }, cwd: root };
 }
 
+function pidAlive(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; }
+  catch (error) { return error.code !== 'ESRCH'; }
+}
+
+function hostMarkerPath(root, role) {
+  return path.join(root, '.harness/live', `${role}-host.json`);
+}
+
+function nonTmuxLiveRoles(directory) {
+  const root = fs.realpathSync(directory);
+  const found = [];
+  for (const role of ROLES) {
+    let alive = false;
+    for (const file of [hostMarkerPath(root, role), path.join(root, '.harness/work/sessions', `${role}.json`)]) {
+      try {
+        if (!fs.existsSync(file)) continue;
+        const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (pidAlive(Number(data?.pid))) { alive = true; break; }
+      } catch {}
+    }
+    if (alive) found.push(role);
+  }
+  return byLayout(directory, found);
+}
+
 export function runRole(root, role, agent) {
   const launch = roleCommand(root, role, process.env, agent);
   // A fresh launch redelivers anything unacknowledged, as a new Pi session does.
   if (claudeAssist(role, agent ?? readLayout(root).agents[role])) for (const name of ['run', 'dispatched']) fs.rmSync(path.join(root, '.harness/live', `${role}-${name}.json`), { force: true });
+  const hostFile = hostMarkerPath(launch.cwd, role);
+  const clearHost = () => {
+    try {
+      if (fs.existsSync(hostFile) && JSON.parse(fs.readFileSync(hostFile, 'utf8')).pid === process.pid) {
+        fs.rmSync(hostFile, { force: true });
+      }
+    } catch {}
+  };
+  try {
+    fs.mkdirSync(path.dirname(hostFile), { recursive: true });
+    fs.writeFileSync(hostFile, JSON.stringify({ pid: process.pid, role, at: Date.now() }) + '\n');
+  } catch {}
   const child = spawn(launch.command, launch.args, { cwd: launch.cwd, env: launch.env, stdio: 'inherit' });
   // Keep the parent only to relay terminal termination and preserve native CLI exit status.
   let hangup = false;
-  for (const signal of ['SIGTERM', 'SIGHUP']) process.on(signal, () => { hangup = true; child.kill(signal); });
-  child.on('error', error => { console.error(error.message); process.exitCode = 1; });
+  for (const signal of ['SIGTERM', 'SIGHUP']) process.on(signal, () => { hangup = true; clearHost(); child.kill(signal); });
+  child.on('error', error => { clearHost(); console.error(error.message); process.exitCode = 1; });
   child.on('exit', (code, signal) => {
+    clearHost();
     process.exitCode = code ?? (signal ? 1 : 0);
     // tmux (3.7b and master) crashes the whole server when a remain-on-exit pane dies while a queued terminal-query
     // reply is pending; such replies expire within ~0.6s, so the pane outlives a CLI that exits on its own.
-    if (!hangup) setTimeout(() => {}, 2000);
+    if (!hangup && process.env.TMUX) setTimeout(() => {}, 2000);
   });
   return child;
 }
@@ -169,7 +250,7 @@ export function assertReconfigurable(directory, layout, env = process.env) {
 
 export function liveRoles(directory, env = process.env) {
   const result = spawnSync('tmux', ['list-panes', '-s', '-t', sessionName(directory), '-F', '#{@harness_role} #{pane_dead}'], { env, encoding: 'utf8', timeout: 5000 });
-  if (result.error || result.status !== 0) return [];
+  if (result.error || result.status !== 0) return nonTmuxLiveRoles(directory);
   return byLayout(directory, result.stdout.trim().split('\n').filter(row => row.endsWith(' 0')).map(row => row.slice(0, -2)));
 }
 
@@ -275,6 +356,12 @@ export function typeRole(root, role, text, { env = process.env } = {}) {
   tmux('send-keys', '-t', pane, 'Enter');
 }
 
+// Restarts a role's CLI in its own pane with the pane's launch command: a fresh session with an empty context that rereads
+// its state through resume, as at launch. The pane, its tmux options and the layout stay.
+export function respawnRole(root, role, { env = process.env } = {}) {
+  execFileSync('tmux', ['respawn-pane', '-k', '-t', livePane(root, role, env)], { env, stdio: 'ignore', timeout: 3000 });
+}
+
 export function start(directory, { layout, attach = false, env = process.env, interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY), pickRoles = false, persistLayout = false } = {}) {
   if (attach && !interactive) throw new Error('Attach requires an interactive terminal; use --no-attach.');
   const root = fs.realpathSync(directory);
@@ -350,6 +437,6 @@ export function start(directory, { layout, attach = false, env = process.env, in
     const result = spawnSync('tmux', [action, '-t', session], { env, stdio: 'inherit' });
     if (result.error || result.status !== 0) throw result.error ?? new Error(`tmux ${action} failed.`);
   }
-  const screenRoles = actualRoles.filter(role => ['qa', 'designer'].includes(role));
-  return { session, reused: exists, attach: `tmux attach-session -t ${session}`, roles: actualRoles, ...(screenRoles.length ? { browser: findBrowser() ?? NO_BROWSER } : {}), note: exists ? 'Existing panes preserved; no agents restarted or layout changed.' : 'Role CLIs launched. Login/trust/permission prompts remain interactive.' };
+  const needsBrowser = actualRoles.includes('designer') || (actualRoles.includes('qa') && qaNeedsBrowser(root));
+  return { session, reused: exists, attach: `tmux attach-session -t ${session}`, roles: actualRoles, ...(needsBrowser ? { browser: findBrowser() ?? NO_BROWSER } : {}), note: exists ? 'Existing panes preserved; no agents restarted or layout changed.' : 'Role CLIs launched. Login/trust/permission prompts remain interactive.' };
 }

@@ -6,11 +6,19 @@ import readline from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import * as runtime from './runtime.mjs';
 import { start, runRole, liveRoles, sessionExists } from './launch.mjs';
-import { validateLayout, readLayout, parseAgents, saveModels } from './layout.mjs';
+import { validateLayout, readLayout, hasSavedLayout, parseAgents, saveModels } from './layout.mjs';
 import { boardState, showBoard, focusRole } from './board.mjs';
 import { codexUsage, recordUsage } from './usage.mjs';
 import { runTool, nextPrompt } from './claude-role.mjs';
-import { workflowLabel, planChoices, storyUi, PLAN_REVIEW_BRIEF } from './workflow.mjs';
+import { workflowLabel, planChoices, autoChoices, storyUi, storyBrowser, PLAN_REVIEW_BRIEF } from './workflow.mjs';
+import { draftFiles, refactorDrafts, feedbackRounds, MAX_FEEDBACK_ROUNDS } from './role-tools.mjs';
+import { designSkillStatus, webGuidanceStatus, qaSkillStatus, syncSkills, isWebProject, detectProjectTargets, DESIGN_SKILLS, WEB_GUIDANCE_SKILL, QA_SKILLS } from './skills.mjs';
+
+function planOptions(root, story) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(story)) throw new Error('Invalid story ID.');
+  return planChoices({ story, refactor: runtime.resume(root, 'planner').refactor, design: runtime.designStatus(root, story), ui: storyUi(fs.readFileSync(`${root}/.harness/stories/${story}/story.md`, 'utf8')),
+    roles: liveRoles(root), selected: readLayout(root).roles });
+}
 
 // Protocol writers hold the lock only inside synchronous transactions. With a listener registered, a termination signal
 // is handled after the running transaction has released the lock; without one the process can die holding it.
@@ -27,15 +35,16 @@ export async function main(argv = process.argv.slice(2), { signals = false } = {
     summary: { type: 'string' }, 'summary-hash': { type: 'string' }, 'proposal-hash': { type: 'string' }, baseline: { type: 'string' }, 'refactor-prompt': { type: 'string' },
     review: { type: 'string' }, qa: { type: 'string' }, report: { type: 'string' }, judge: { type: 'string' }, 'story-hash': { type: 'string' }, timeout: { type: 'string' }, note: { type: 'string' },
     approved: { type: 'boolean', default: false }, decided: { type: 'boolean', default: false }, again: { type: 'boolean', default: false }, recheck: { type: 'boolean', default: false }, attach: { type: 'boolean', default: false }, since: { type: 'string' },
-    'needs-planning': { type: 'boolean', default: false }, carry: { type: 'boolean', default: false }, watch: { type: 'boolean', default: false }, console: { type: 'boolean', default: false },
-    roles: { type: 'string' }, agents: { type: 'string' }, agent: { type: 'string' }, state: { type: 'string' }, tool: { type: 'string' }, at: { type: 'string' }, choice: { type: 'string' }, percent: { type: 'string' }, args: { type: 'string' }, request: { type: 'string' }, explicit: { type: 'boolean', default: false }, headers: { type: 'string' }, design: { type: 'string' }, preview: { type: 'string' }, count: { type: 'string' }, open: { type: 'boolean', default: false }, question: { type: 'string' }, clear: { type: 'boolean', default: false }, 'design-hash': { type: 'string' }, 'preview-hash': { type: 'string' },
+    'needs-planning': { type: 'boolean', default: false }, carry: { type: 'boolean', default: false }, watch: { type: 'boolean', default: false }, console: { type: 'boolean', default: false }, setup: { type: 'boolean', default: false }, 'pick-roles': { type: 'boolean', default: false },
+    roles: { type: 'string' }, agents: { type: 'string' }, agent: { type: 'string' }, state: { type: 'string' }, tool: { type: 'string' }, at: { type: 'string' }, choice: { type: 'string' }, percent: { type: 'string' }, args: { type: 'string' }, request: { type: 'string' }, explicit: { type: 'boolean', default: false }, headers: { type: 'string' }, design: { type: 'string' }, preview: { type: 'string' }, count: { type: 'string' }, open: { type: 'boolean', default: false }, question: { type: 'string' }, clear: { type: 'boolean', default: false }, off: { type: 'boolean', default: false }, 'design-hash': { type: 'string' }, 'preview-hash': { type: 'string' },
+    role: { type: 'string' }, task: { type: 'string' }, target: { type: 'string' }, command: { type: 'string' }, url: { type: 'string' }, seed: { type: 'string' }, notes: { type: 'string' }, update: { type: 'boolean', default: false }, 'web-guidance': { type: 'string' }, 'qa-skills': { type: 'string' },
   } });
   // activity-append, live-set, discussion-set, context-set and usage-record are hook/extension plumbing and stay out of the help list:
   // role models read this list and must not write the console's display records themselves.
-  if (values.help || !positionals.length) return { usage: 'node .harness/bin/c2h.mjs [--project ROOT] COMMAND', commands: ['start [--attach] [--roles LIST] [--agents ROLE=claude|pi[:MODEL[:EFFORT]],...] [--refactor-prompt FILE]', 'run ROLE [--agent claude|pi]', 'inbox ROLE', 'send --from ROLE --to ROLE --story ID --message TEXT [--decided]', 'pause STORY [--approved --note TEXT]', 'continue [STORY] [--approved]', 'ack ROLE ID', 'handoff STORY --approved', 'checkpoint STORY PHASE --note TEXT [--approved]', 'resume ROLE', 'work ROLE', 'work-next ROLE [--explicit]', 'work-accept ROLE KEY --token TOKEN', 'work-release ROLE KEY --state ready|waiting_user|blocked --note REASON', 'work-done ROLE KEY', 'work-session ROLE --owner TOKEN --pid PID', 'work-session-close ROLE --owner TOKEN', 'reconcile [ROLE]', 'feedback-return REQUEST', 'roles [STORY]', 'status', 'review STORY [--again] [--approved]', 'cancel-review REQUEST --approved --note REASON', 'reply REQUEST --review PATH [--qa PATH]', 'wait REQUEST [--timeout SECONDS]', 'listen ROLE [--timeout SECONDS]', 'next ROLE [--explicit] [--request TEXT]', 'tool c2h_NAME [--args JSON | JSON on stdin]', 'design-direction STORY (--choice LABEL --note DETAILS [--scope product|existing] | --carry) --story-hash HASH', 'design-mockups STORY --count N [--open]', 'design-ready STORY --design PATH --preview PATH [--needs-planning]', 'design-status STORY', 'quality STORY [--again|--recheck] [--roles LIST] [--approved]', 'changes STORY [--since approval|review]', 'submit-check REQUEST --from ROLE --review REPORT', 'quality-status REQUEST', 'compact-story STORY --summary PATH --approved', 'activity ROLE', 'live ROLE', 'board [--watch] [--console]', 'board-state', 'diagnose', 'unlock --approved', 'restore-approved STORY --approved', 'withdraw STORY --approved --note REASON', 'drop STORY --approved', 'verification-workspace REQUEST', 'cold-read REQUEST [--report PATH | --judge PATH]', 'focus-role ROLE', 'refactor-status', 'refactor-propose --summary PATH', 'refactor-approve ID --approved --proposal-hash HASH --baseline HASH', 'refactor-start ID', 'refactor-finish ID --summary PATH', 'refactor-changes ID [--since approval|review]', 'refactor-review ID --review PATH', 'refactor-fix ID --note TEXT', 'refactor-done ID', 'refactor-close ID --approved', 'unit-refactor STORY --message TEXT [--scope unit|story]', 'review-roles STORY --roles LIST|none', 'unit-return REQUEST --message TEXT'] };
+  if (values.help || !positionals.length) return { usage: 'node .harness/bin/c2h.mjs [--project ROOT] COMMAND', commands: ['start [--attach] [--setup|--pick-roles] [--roles LIST] [--agents ROLE=claude|pi[:MODEL[:EFFORT]],...] [--refactor-prompt FILE]', 'run ROLE [--agent claude|pi]', 'inbox ROLE', 'send --from ROLE --to ROLE --story ID --message TEXT [--decided]', 'pause STORY [--approved --note TEXT]', 'continue [STORY] [--approved]', 'ack ROLE ID', 'handoff STORY --approved', 'checkpoint STORY PHASE --note TEXT [--approved]', 'resume ROLE', 'work ROLE', 'work-next ROLE [--explicit]', 'work-accept ROLE KEY --token TOKEN', 'work-release ROLE KEY --state ready|waiting_user|blocked --note REASON', 'work-done ROLE KEY', 'work-session ROLE --owner TOKEN --pid PID', 'work-session-close ROLE --owner TOKEN', 'reconcile [ROLE]', 'feedback-return REQUEST', 'roles [STORY]', 'status', 'review STORY [--again] [--approved]', 'cancel-review REQUEST --approved --note REASON', 'reply REQUEST --review PATH [--qa PATH]', 'wait REQUEST [--timeout SECONDS]', 'listen ROLE [--timeout SECONDS]', 'next ROLE [--explicit] [--request TEXT]', 'tool c2h_NAME [--args JSON | JSON on stdin]', 'design-direction STORY (--choice LABEL --note DETAILS [--scope product|existing] | --carry) --story-hash HASH', 'design-mockups STORY --count N [--open]', 'design-ready STORY --design PATH --preview PATH [--needs-planning]', 'design-status STORY', 'quality STORY [--again|--recheck] [--roles LIST] [--approved]', 'changes STORY [--since approval|review]', 'submit-check REQUEST --from ROLE --review REPORT', 'quality-status REQUEST', 'compact-story STORY --summary PATH --approved', 'activity ROLE', 'live ROLE', 'board [--watch] [--console]', 'board-state', 'diagnose', 'unlock --approved', 'restore-approved STORY --approved', 'withdraw STORY --approved --note REASON', 'auto STORY --roles LIST|none | --off', 'drop STORY --approved', 'verification-workspace REQUEST', 'cold-read REQUEST [--report PATH | --judge PATH]', 'focus-role ROLE', 'qa-env [--target web|tauri|desktop|api|cli] [--command CMD] [--url URL] [--seed CMD] [--notes TEXT] [--clear]', 'skills [--update] [--web-guidance auto|on|off] [--qa-skills auto|on|off]', 'refactor-status', 'refactor-propose --summary PATH', 'refactor-approve ID --approved --proposal-hash HASH --baseline HASH', 'refactor-start ID', 'refactor-finish ID --summary PATH', 'refactor-changes ID [--since approval|review]', 'refactor-review ID --review PATH', 'refactor-fix ID --note TEXT', 'refactor-done ID', 'refactor-close ID --approved', 'unit-refactor STORY --message TEXT [--scope unit|story]', 'review-roles STORY --roles LIST|none', 'unit-return REQUEST --message TEXT'] };
   const root = fs.realpathSync(values.project ?? process.cwd());
   const [command, first, second] = positionals;
-  const arities = { work: 2, 'work-next': 2, 'work-accept': 3, 'work-release': 3, 'work-done': 3, 'work-session': 2, 'work-session-close': 2, 'feedback-return': 2, 'plan-options': 2, 'plan-review-brief': 1, 'design-mockups': 2, reconcile: [1, 2], 'refactor-status': 1, 'refactor-propose': 1, 'refactor-approve': 2, 'refactor-start': 2, 'refactor-finish': 2, 'refactor-changes': 2, 'refactor-review': 2, 'refactor-fix': 2, 'refactor-done': 2, 'refactor-close': 2, 'unit-refactor': 2, 'review-roles': 2, 'unit-return': 2, pause: 2, continue: [1, 2], board: 1, 'live-set': 2, 'discussion-set': 2, 'context-set': 2, 'usage-record': 2, live: 2, 'board-state': 1, 'activity-append': 2, activity: 2, diagnose: 1, unlock: 1, 'restore-approved': 2, withdraw: 2, drop: 2, changes: 2, 'verification-workspace': 2, 'cold-read': 2, 'focus-role': 2, 'compact-story': 2, quality: 2, 'submit-check': 2, 'quality-status': 2, 'design-direction': 2, 'design-ready': 2, 'design-status': 2, start: 1, run: 2, inbox: 2, send: 1, ack: 3, handoff: 2, checkpoint: 3, resume: 2, roles: [1, 2], status: 1, review: 2, 'cancel-review': 2, reply: 2, wait: 2, listen: 2, next: 2, tool: 2 };
+  const arities = { work: 2, 'work-next': 2, 'work-accept': 3, 'work-release': 3, 'work-done': 3, 'work-session': 2, 'work-session-close': 2, 'feedback-return': 2, 'plan-options': 2, 'auto-options': [1, 2], 'plan-review-brief': 1, 'role-drafts': [1, 2], 'feedback-rounds': 2, 'qa-env': 1, skills: 1, 'design-mockups': 2, reconcile: [1, 2], 'refactor-status': 1, 'refactor-propose': 1, 'refactor-approve': 2, 'refactor-start': 2, 'refactor-finish': 2, 'refactor-changes': 2, 'refactor-review': 2, 'refactor-fix': 2, 'refactor-done': 2, 'refactor-close': 2, 'unit-refactor': 2, 'review-roles': 2, auto: 2, 'unit-return': 2, pause: 2, continue: [1, 2], board: 1, 'live-set': 2, 'discussion-set': 2, 'context-set': 2, 'usage-record': 2, live: 2, 'board-state': 1, 'activity-append': 2, activity: 2, diagnose: 1, unlock: 1, 'restore-approved': 2, withdraw: 2, drop: 2, changes: 2, 'verification-workspace': 2, 'cold-read': 2, 'focus-role': 2, 'compact-story': 2, quality: 2, 'submit-check': 2, 'quality-status': 2, 'design-direction': 2, 'design-ready': 2, 'design-status': 2, start: 1, run: 2, inbox: 2, send: 1, ack: 3, handoff: 2, checkpoint: 3, resume: 2, roles: [1, 2], status: 1, review: 2, 'cancel-review': 2, reply: 2, wait: 2, listen: 2, next: 2, tool: 2 };
   if (!arities[command] || !(Array.isArray(arities[command]) ? arities[command].includes(positionals.length) : positionals.length === arities[command])) throw new Error('Unknown command or wrong arguments; use --help.');
   if (signals && !INTERACTIVE.includes(command)) for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, () => process.exit(128 + os.constants.signals[signal]));
   const timeout = values.timeout === undefined ? undefined : Number(values.timeout);
@@ -85,6 +94,12 @@ export async function main(argv = process.argv.slice(2), { signals = false } = {
       if (values.roles === undefined) throw new Error('review-roles STORY --roles reviewer,designer,qa,refactor | --roles none');
       return runtime.reviewRoles(root, first, values.roles === 'none' ? [] : values.roles.split(','));
     }
+    // Auto mode: chosen by the user with the handoff (planner's selection), turned off wherever the user says so.
+    case 'auto': {
+      if (values.off) return runtime.autoSet(root, first, { off: true });
+      if (values.roles === undefined) throw new Error('auto STORY --roles reviewer,designer,qa,refactor | --roles none | --off');
+      return runtime.autoSet(root, first, { roles: values.roles === 'none' ? [] : values.roles.split(',') });
+    }
     case 'unit-refactor': {
       if (!liveRoles(root).includes('refactor')) throw new Error('Refactor is not running; restart it or handle the change in the executor pane. No request saved.');
       const sent = runtime.unitRefactor(root, first, values.message, { scope: values.scope });
@@ -126,7 +141,8 @@ export async function main(argv = process.argv.slice(2), { signals = false } = {
         : validateLayout({ roles: values.roles === undefined ? readLayout(root).roles : values.roles.split(','), agents: values.agents === undefined ? undefined : parseAgents(values.agents) });
       if (values.agents !== undefined) saveModels(root, values.agents, readLayout(root).agents);
       await offerContinue(root);
-      return start(root, { attach: values.attach, layout, interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY), pickRoles: layout === undefined });
+      const pickRoles = Boolean(values.setup || values['pick-roles']) || (layout === undefined && !hasSavedLayout(root));
+      return start(root, { attach: values.attach, layout, interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY), pickRoles });
     }
     case 'run': runRole(root, first, values.agent); return undefined;
     case 'inbox': return runtime.inbox(root, first);
@@ -146,14 +162,50 @@ export async function main(argv = process.argv.slice(2), { signals = false } = {
       return { roles: liveRoles(root), selected: readLayout(root).roles };
     }
     // The planner's next-step menu for both adapters; reading it grants nothing.
-    case 'plan-options': {
-      if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(first)) throw new Error('Invalid story ID.');
-      const design = runtime.designStatus(root, first);
-      return planChoices({ story: first, refactor: runtime.resume(root, 'planner').refactor, design, ui: storyUi(fs.readFileSync(`${root}/.harness/stories/${first}/story.md`, 'utf8')),
-        roles: liveRoles(root), selected: readLayout(root).roles });
+    case 'plan-options': return planOptions(root, first);
+    // The planner's first question: usual or auto. With STORY the auto option names what auto takes without asking: the
+    // recommended handoff (the menu's first one with a recipient) and the end review roles (workflow.mjs autoReview).
+    case 'auto-options': {
+      const roles = liveRoles(root), selected = readLayout(root).roles;
+      if (first === undefined) return autoChoices({ roles, selected });
+      const next = planOptions(root, first).choices?.find(choice => choice.target)?.target ?? null;
+      const text = fs.readFileSync(`${root}/.harness/stories/${first}/story.md`, 'utf8');
+      const ui = storyUi(text);
+      const qaIncluded = (ui !== false && storyBrowser(text)) || runtime.qaEnvAutoIncluded(root, { ui });
+      return autoChoices({ roles, selected, next, design: next === 'designer' || Boolean(runtime.designStatus(root, first).ready), browser: qaIncluded });
     }
     // The independent plan reviewer's instructions, the same text for the Pi extension and the Claude planner.
     case 'plan-review-brief': return { brief: PLAN_REVIEW_BRIEF };
+    case 'role-drafts': {
+      if (values.task !== undefined) return { files: refactorDrafts(root, values.task) };
+      if (!first || !values.role) throw new Error('role-drafts STORY --role ROLE | role-drafts --task ID');
+      return { files: draftFiles(root, first, values.role) };
+    }
+    case 'feedback-rounds': return { story: first, rounds: feedbackRounds(root, first), limit: MAX_FEEDBACK_ROUNDS };
+    case 'qa-env': {
+      const writing = values.clear || [values.target, values.command, values.url, values.seed, values.notes].some(v => v !== undefined);
+      if (!writing) return runtime.qaEnv(root) ?? { configured: false };
+      return runtime.setQaEnv(root, { target: values.target, command: values.command, url: values.url, seed: values.seed, notes: values.notes, clear: values.clear });
+    }
+    case 'skills': {
+      const layout = readLayout(root);
+      if (values.update || values['web-guidance'] !== undefined || values['qa-skills'] !== undefined) {
+        return syncSkills(root, layout, { webGuidance: values['web-guidance'], qaSkills: values['qa-skills'] });
+      }
+      return {
+        webProject: isWebProject(root),
+        projectTargets: detectProjectTargets(root),
+        pinned: {
+          hallmark: DESIGN_SKILLS.hallmark.ref,
+          impeccable: DESIGN_SKILLS.impeccable.version,
+          'modern-web-guidance': WEB_GUIDANCE_SKILL.version,
+          'playwright-skill': QA_SKILLS['playwright-skill'].ref,
+        },
+        designSkills: designSkillStatus(root),
+        webGuidance: webGuidanceStatus(root),
+        qaSkills: qaSkillStatus(root),
+      };
+    }
     case 'status': return runtime.status(root);
     case 'quality': {
       const state = runtime.resume(root, 'executor');
@@ -215,7 +267,8 @@ export async function main(argv = process.argv.slice(2), { signals = false } = {
 // Before the roles start: work paused on another machine is offered once. Answering no starts the harness as it is.
 async function offerContinue(root) {
   if (!process.stdin.isTTY || !process.stderr.isTTY || sessionExists(root)) return;
-  const { remote, here } = runtime.pausedWork(root);
+  const { remote, here, cleared } = runtime.pausedWork(root);
+  if (cleared) process.stderr.write(`\n${cleared.cleared}은 이미 완료(result.md 확정)되어 이 머신의 중단 표시(.harness/paused.json)를 자동 정리했다.\n`);
   if (!remote?.length) {
     if (here) process.stderr.write(`\n이 머신은 ${here.story}을 중단해 넘긴 상태다. 원격에 중단분이 ${remote ? '없다(다른 머신이 이어받았다)' : '있는지 확인하지 못했다'}. 역할은 대기한다.\n`);
     return;
