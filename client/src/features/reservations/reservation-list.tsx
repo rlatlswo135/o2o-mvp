@@ -30,9 +30,11 @@ export type ReservationListProps = {
   conditions: ReactNode;
   // 결제 기록·수정·취소 시트가 열려 있는 예약. 행 버튼의 aria-expanded에 쓴다
   recordingId: number | undefined;
+  correctingId: number | undefined;
   editingId: number | undefined;
   cancellingId: number | undefined;
   onRecord: (reservation: Reservation, trigger: HTMLButtonElement) => void;
+  onCorrect: (reservation: Reservation, trigger: HTMLButtonElement) => void;
   onEdit: (reservation: Reservation, trigger: HTMLButtonElement) => void;
   onCancel: (reservation: Reservation, trigger: HTMLButtonElement) => void;
 };
@@ -43,9 +45,11 @@ export function ReservationList({
   actions,
   conditions,
   recordingId,
+  correctingId,
   editingId,
   cancellingId,
   onRecord,
+  onCorrect,
   onEdit,
   onCancel,
 }: ReservationListProps) {
@@ -85,9 +89,11 @@ export function ReservationList({
             <ReservationActions
               reservation={reservation}
               recording={reservation.id === recordingId}
+              correcting={reservation.id === correctingId}
               editing={reservation.id === editingId}
               cancelling={reservation.id === cancellingId}
               onRecord={onRecord}
+              onCorrect={onCorrect}
               onEdit={onEdit}
               onCancel={onCancel}
             />
@@ -141,9 +147,11 @@ export function ReservationList({
             reservation={reservation}
             showStaff={showStaff}
             recording={reservation.id === recordingId}
+            correcting={reservation.id === correctingId}
             editing={reservation.id === editingId}
             cancelling={reservation.id === cancellingId}
             onRecord={onRecord}
+            onCorrect={onCorrect}
             onEdit={onEdit}
             onCancel={onCancel}
           />

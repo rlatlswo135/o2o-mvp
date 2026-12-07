@@ -7,7 +7,7 @@ import { queryOptions } from "@tanstack/react-query";
 
 import { api, isRejection } from "@/shared/api/api.ts";
 
-import type { CancelInput, PaymentFormInput } from "./reservations.schema.ts";
+import type { CancelInput, CorrectionFormInput, PaymentFormInput } from "./reservations.schema.ts";
 
 import { customerQueries } from "../customers/customers.api.ts";
 import { staffQueries } from "../staff/staff.api.ts";
@@ -25,6 +25,12 @@ export const reservationQueries = {
       queryFn: ({ signal }) =>
         api.reservations.list({ date, includeCancelled: String(includeCancelled) }, { signal }),
     }),
+  // 결제 정정 이력, 최근 것부터
+  corrections: (id: number) =>
+    queryOptions({
+      queryKey: [...reservationQueries.all(), "corrections", id],
+      queryFn: ({ signal }) => api.reservations.paymentCorrections({ id }, { signal }),
+    }),
 };
 
 export const reservationMutationKeys = {
@@ -33,6 +39,7 @@ export const reservationMutationKeys = {
   update: () => [...reservationMutationKeys.all(), "update"] as const,
   cancel: () => [...reservationMutationKeys.all(), "cancel"] as const,
   recordPayment: () => [...reservationMutationKeys.all(), "recordPayment"] as const,
+  correctPayment: () => [...reservationMutationKeys.all(), "correctPayment"] as const,
 };
 
 function listParams(queryKey: QueryKey): ReservationListParams | null {
@@ -233,4 +240,65 @@ export async function recordPayment(
   if (isRejection(error)) return { kind: "rejected" };
   await refreshLists(queryClient, null);
   return { kind: "unknown" };
+}
+
+export type CorrectPaymentResult =
+  | { kind: "corrected"; reservation: Reservation }
+  // 다른 곳에서 먼저 정정해 지금 금액이 기준 금액과 다름. 서버가 확인한 예약을 함께 준다
+  | { kind: "amount_changed"; reservation: Reservation }
+  // 완료되지 않은(미완료·취소) 예약
+  | { kind: "not_completed"; refreshed: boolean }
+  | { kind: "not_found"; refreshed: boolean }
+  | { kind: "rejected" }
+  // 다시 불러온 이력의 마지막 정정 후 금액. 정정한 적이 없거나 불러오지 못했으면 null
+  | { kind: "unknown"; amount: number | null };
+
+// 이력을 다시 불러와 마지막 정정 후 금액을 돌려준다. 금액은 정정으로만 바뀌므로 이력이 지금 금액을 알려준다
+async function refreshCorrections(queryClient: QueryClient, id: number): Promise<number | null> {
+  const { queryKey } = reservationQueries.corrections(id);
+  await queryClient.refetchQueries({ queryKey });
+  if (queryClient.getQueryState(queryKey)?.status !== "success") return null;
+  return queryClient.getQueryData(queryKey)?.[0]?.amountAfter ?? null;
+}
+
+// 정정 후 목록·이력 반영. 정정은 더하는 값이라 다시 보내지 않고, 결과를 모르면 목록·이력만 다시 불러온다.
+// 다시 저장해도 기준 금액(expectedAmount) 비교가 두 번 반영을 막는다
+export async function correctPayment(
+  queryClient: QueryClient,
+  id: number,
+  input: CorrectionFormInput & { expectedAmount: number },
+): Promise<CorrectPaymentResult> {
+  const { error, data: reservation } = await safe(
+    api.reservations.correctPayment({ id, ...input }),
+  );
+  if (!error) {
+    await Promise.all([
+      refreshLists(queryClient, { upsert: reservation }),
+      queryClient.invalidateQueries({ queryKey: reservationQueries.corrections(id).queryKey }),
+    ]);
+    return { kind: "corrected", reservation };
+  }
+  if (isDefinedError(error) && error.code === "NOT_FOUND") {
+    return { kind: "not_found", refreshed: await refreshLists(queryClient, { remove: id }) };
+  }
+  if (isDefinedError(error) && error.code === "CONFLICT") {
+    const confirmed = error.data.reservation;
+    if (confirmed.payment === null) {
+      return {
+        kind: "not_completed",
+        refreshed: await refreshLists(queryClient, { upsert: confirmed }),
+      };
+    }
+    await Promise.all([
+      refreshLists(queryClient, { upsert: confirmed }),
+      refreshCorrections(queryClient, id),
+    ]);
+    return { kind: "amount_changed", reservation: confirmed };
+  }
+  if (isRejection(error)) return { kind: "rejected" };
+  const [, amount] = await Promise.all([
+    refreshLists(queryClient, null),
+    refreshCorrections(queryClient, id),
+  ]);
+  return { kind: "unknown", amount };
 }
