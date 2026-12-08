@@ -64,6 +64,13 @@ describe("문자열 읽기", () => {
     expect(kst.parseDateTime("2026-02-30", "09:00")).toBeNull();
   });
 
+  it("YYYY-MM을 그 달 한국 1일 0시로 읽는다. 없는 달과 다른 형식은 null", () => {
+    expect(kst.parseMonth("2026-12")?.ms).toBe(Date.UTC(2026, 10, 30, 15, 0));
+    for (const text of ["2026-13", "2026-00", "2026-1", "2026-12-01", "abc", ""]) {
+      expect(kst.parseMonth(text)).toBeNull();
+    }
+  });
+
   it("HH:mm 형식인지 확인한다", () => {
     expect(kst.isTime("23:59")).toBe(true);
     expect(kst.isTime("12:60")).toBe(false);
@@ -82,6 +89,32 @@ describe("계산", () => {
       from: Date.UTC(2026, 9, 21, 15, 0),
       to: Date.UTC(2026, 9, 22, 15, 0),
     });
+  });
+
+  it("그 달 한국 1일 0시부터 다음 달 1일 0시 전까지의 범위", () => {
+    const { from, to } = kst(sample).monthRange();
+    expect({ from, to }).toEqual({
+      from: Date.UTC(2026, 8, 30, 15, 0),
+      to: Date.UTC(2026, 9, 31, 15, 0),
+    });
+    // UTC로는 같은 11월 30일이지만 한국 시간으로 앞은 11월 30일 23:30, 뒤는 12월 1일 00:00이다
+    const lastOfNovember = Date.UTC(2026, 10, 30, 14, 30);
+    const firstOfDecember = Date.UTC(2026, 10, 30, 15, 0);
+    const november = kst.parseMonth("2026-11")!.monthRange();
+    const december = kst.parseMonth("2026-12")!.monthRange();
+    expect(lastOfNovember >= november.from && lastOfNovember < november.to).toBe(true);
+    expect(firstOfDecember >= december.from && firstOfDecember < december.to).toBe(true);
+    expect(firstOfDecember < november.to).toBe(false);
+  });
+
+  it("달을 더하고 뺀다. 연도를 넘기고 2월 길이를 따른다", () => {
+    const december = kst.parseMonth("2026-12")!;
+    expect(december.addMonths(1).date()).toBe("2027-01-01");
+    expect(december.addMonths(-12).date()).toBe("2025-12-01");
+    const february = kst.parseMonth("2024-02")!.monthRange();
+    expect((february.to - february.from) / (24 * 60 * 60 * 1000)).toBe(29);
+    const nonLeap = kst.parseMonth("2026-02")!.monthRange();
+    expect((nonLeap.to - nonLeap.from) / (24 * 60 * 60 * 1000)).toBe(28);
   });
 
   it("분을 더한다. 달력에 나타낼 수 없으면 null", () => {

@@ -15,6 +15,7 @@ const offsetMs = 9 * 60 * minuteMs;
 const maxCalendarYear = 9999;
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+const monthPattern = /^\d{4}-\d{2}$/;
 const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 // dayjs의 utcOffset·timezone은 실행 환경 시간대의 서머타임에 따라 계산이 어긋난다.
@@ -91,6 +92,16 @@ class Kst {
     const start = this.startOfDay();
     return { from: start.ms, to: start.addDays(1).ms };
   }
+
+  addMonths(months: number) {
+    return new Kst(this.#wall.add(months, "month"));
+  }
+
+  // 그 달 1일 0시부터 다음 달 1일 0시 전까지
+  monthRange(): { from: number; to: number } {
+    const start = new Kst(this.#wall.startOf("month"));
+    return { from: start.ms, to: start.addMonths(1).ms };
+  }
 }
 
 function at(ms: number) {
@@ -111,6 +122,9 @@ export const kst = Object.assign(at, {
   now: () => at(Date.now()),
   // 그 날 0시
   parseDate: (text: string) => parseDateTime(text, "00:00"),
+  // YYYY-MM을 그 달 1일 0시로
+  parseMonth: (text: string) =>
+    monthPattern.test(text) ? parseDateTime(`${text}-01`, "00:00") : null,
   parseDateTime,
   isTime: (text: string) => timePattern.test(text),
 });
