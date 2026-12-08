@@ -15,6 +15,7 @@ import { api, isRejection } from "@/shared/api/api.ts";
 import type { CancelInput, CorrectionFormInput, PaymentFormInput } from "./reservations.schema.ts";
 
 import { customerQueries } from "../customers/customers.api.ts";
+import { discardSales } from "../sales/sales.api.ts";
 import { staffQueries } from "../staff/staff.api.ts";
 import { treatmentQueries } from "../treatments/treatments.api.ts";
 
@@ -235,6 +236,14 @@ export async function recordPayment(
   id: number,
   input: PaymentFormInput,
 ): Promise<RecordPaymentResult> {
+  return keepSalesOnlyIfRejected(queryClient, await sendPayment(queryClient, id, input));
+}
+
+async function sendPayment(
+  queryClient: QueryClient,
+  id: number,
+  input: PaymentFormInput,
+): Promise<RecordPaymentResult> {
   const { error, data: reservation } = await safe(api.reservations.recordPayment({ id, ...input }));
   if (!error) {
     await refreshLists(queryClient, { upsert: reservation });
@@ -286,6 +295,14 @@ export async function correctPayment(
   id: number,
   input: CorrectionFormInput & { expectedAmount: number; attemptId: string },
 ): Promise<CorrectPaymentResult> {
+  return keepSalesOnlyIfRejected(queryClient, await sendCorrection(queryClient, id, input));
+}
+
+async function sendCorrection(
+  queryClient: QueryClient,
+  id: number,
+  input: CorrectionFormInput & { expectedAmount: number; attemptId: string },
+): Promise<CorrectPaymentResult> {
   const { error, data: reservation } = await safe(
     api.reservations.correctPayment({ id, ...input }),
   );
@@ -319,4 +336,14 @@ export async function correctPayment(
     refreshCorrections(queryClient, id),
   ]);
   return { kind: "unknown", refreshed, history };
+}
+
+// 서버가 입력을 확정 거부했을 때만 결제 금액이 그대로다. 그 밖의 결과(먼저 완료·금액 바뀜·없음·결과 불명 포함)는
+// 매출이 바뀌었거나 바뀌었을 수 있어 매출 조회를 버린다
+function keepSalesOnlyIfRejected<Result extends { kind: string }>(
+  queryClient: QueryClient,
+  result: Result,
+): Result {
+  if (result.kind !== "rejected") discardSales(queryClient);
+  return result;
 }
