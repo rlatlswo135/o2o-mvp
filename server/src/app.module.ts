@@ -8,6 +8,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { CustomersModule } from './customers/customers.module.js';
 import { ReservationsModule } from './reservations/reservations.module.js';
+import { SalesModule } from './sales/sales.module.js';
 import { SettingsModule } from './settings/settings.module.js';
 import { StaffModule } from './staff/staff.module.js';
 import { TreatmentsModule } from './treatments/treatments.module.js';
@@ -40,6 +41,7 @@ function toResponseStatus(error: unknown): number {
     CustomersModule,
     TreatmentsModule,
     ReservationsModule,
+    SalesModule,
     SettingsModule,
     StaffModule,
   ],
