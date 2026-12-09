@@ -31,8 +31,9 @@ export const salesQuerySchema = z
   });
 
 // 시작·끝 날짜를 포함한 날 수. 한국 시간은 서머타임이 없어 하루가 늘 24시간이다.
-// 날짜가 틀렸으면 항목 검사가 이미 알렸으므로 null로 두어 기간 오류를 겹치지 않는다
+// 날짜가 틀렸거나 지원 범위 밖이면 항목 검사가 이미 알렸으므로 null로 두어 기간 오류를 겹치지 않는다
 function daysBetween(from: string, to: string) {
+  if (!isSupportedDate(from) || !isSupportedDate(to)) return null;
   const start = kst.parseDate(from);
   const end = kst.parseDate(to);
   return start && end ? (end.ms - start.ms) / dayMs + 1 : null;

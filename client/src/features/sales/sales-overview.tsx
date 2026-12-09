@@ -123,7 +123,7 @@ function dayRow(day: SalesDay, today: string): SumRow {
   };
 }
 
-// 두 표 모두 이름 · 건수 · 금액 세 열이다
+// 두 표 모두 이름 · 건수 · 금액 세 열이다. 숫자 두 열은 내용 폭이라 남는 폭을 첫 열이 가져 두 표의 숫자 열이 맞는다
 function SumTable({ caption, first, rows }: { caption: string; first: string; rows: SumRow[] }) {
   return (
     <Table caption={caption} hideCaption>
@@ -133,7 +133,7 @@ function SumTable({ caption, first, rows }: { caption: string; first: string; ro
           <TableHeaderCell align="end" width="1%">
             건수
           </TableHeaderCell>
-          <TableHeaderCell align="end">
+          <TableHeaderCell align="end" width="1%">
             <span {...stylex.props(styles.amountHead)}>금액</span>
           </TableHeaderCell>
         </TableRow>
@@ -275,5 +275,6 @@ const styles = stylex.create({
   },
   today: {
     color: colors.accentText,
+    fontWeight: 650,
   },
 });
