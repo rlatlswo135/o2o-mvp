@@ -61,8 +61,8 @@
   --color-border: #dedee2;         /* 구분선·버튼 경계 */
   --color-border-strong: #8b8b94;  /* 입력 경계(바탕과 3:1 이상) */
   --color-text: #18181b;
-  --color-text-2: #5a5a63;         /* 보조 글자 */
-  --color-text-3: #8b8b94;         /* 자리 표시·비활성 */
+  --color-text-2: #5a5a63;         /* 보조 글자·자리 표시 */
+  --color-text-3: #8b8b94;         /* 비활성 */
   --color-overlay: color-mix(in srgb, var(--color-text) 42%, transparent);
 
   /* 포인트 축 — 기본 indigo */

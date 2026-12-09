@@ -52,8 +52,8 @@
 | 구분선·버튼 경계 | `--color-border` | `colors.border` | 바탕 |
 | 입력 경계 | `--color-border-strong` | `colors.borderHover` | 바탕 |
 | 본문 글자 | `--color-text` | `colors.text` | 바탕 |
-| 보조 글자 | `--color-text-2` | `colors.textMuted` · `neutralText` | 바탕 |
-| 자리 표시·비활성 글자 | `--color-text-3` | `colors.disabledText` | 바탕 |
+| 보조 글자·자리 표시 | `--color-text-2` | `colors.textMuted` · `neutralText` | 바탕 |
+| 비활성 글자 | `--color-text-3` | `colors.disabledText` | 바탕 |
 | 대화상자 뒤 오버레이 | `--color-overlay` | `colors.overlay` | 바탕 |
 | 떠 있는 것의 그림자 | `--shadow-2` | `shadows.sheet` · `shadows.toast` | 바탕 |
 | 주 버튼 채움·현재 메뉴 띠·브랜드 마크·포인트 색 글자 | `--color-accent` | `colors.primary` · `accent` · `accentText` | 포인트 |
