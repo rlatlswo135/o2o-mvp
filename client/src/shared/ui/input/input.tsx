@@ -70,8 +70,10 @@ const styles = stylex.create({
     outlineWidth: "2px",
     outlineOffset: "2px",
     outlineColor: colors.focusRing,
+    // Firefox·Safari의 자리 표시 기본 투명도를 없애 계산한 대비 그대로 보이게
     "::placeholder": {
-      color: colors.disabledText,
+      color: colors.textMuted,
+      opacity: 1,
     },
   },
   // 터치 화면에서는 16px 미만이면 iOS가 입력 시 화면을 확대한다

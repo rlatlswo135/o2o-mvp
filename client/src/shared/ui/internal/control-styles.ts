@@ -23,8 +23,10 @@ export const controlStyles = stylex.create({
     outlineWidth: "2px",
     outlineOffset: "2px",
     outlineColor: colors.focusRing,
+    // Firefox·Safari의 자리 표시 기본 투명도를 없애 계산한 대비 그대로 보이게
     "::placeholder": {
-      color: colors.disabledText,
+      color: colors.textMuted,
+      opacity: 1,
     },
   },
   // 색만이 아니라 두께로도 구분한다(1px 경계 + 안쪽 1px)
@@ -37,6 +39,9 @@ export const controlStyles = stylex.create({
     backgroundColor: colors.disabledSurface,
     color: colors.disabledText,
     cursor: "not-allowed",
+    "::placeholder": {
+      color: colors.disabledText,
+    },
   },
 });
 
