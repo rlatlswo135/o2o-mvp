@@ -4,6 +4,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { breakpoints } from "../../shared/ui/breakpoints.stylex.ts";
 import { colors } from "../../shared/ui/theme.stylex.ts";
 import { SalesMonthBar } from "./sales-month-bar.tsx";
+import { SalesOverview } from "./sales-overview.tsx";
 import { isSupportedMonth, thisMonth } from "./sales.util.ts";
 
 const route = getRouteApi("/_app/sales");
@@ -26,6 +27,7 @@ export function SalesPage() {
         current={current}
         onChange={(next) => void navigate({ search: { month: next } })}
       />
+      <SalesOverview month={month} />
     </div>
   );
 }

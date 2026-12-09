@@ -24,3 +24,9 @@ export function rangeOfMonth(month: string): SalesRange {
 
 /** 2026년 12월 */
 export const formatMonth = (month: string) => kst.parseMonth(month)?.format("YYYY년 M월") ?? month;
+
+/** 12월 8일 (화) */
+export const formatSalesDay = (date: string) => kst.parseDate(date)?.format("M월 D일 (dd)") ?? date;
+
+/** 3건 */
+export const formatCount = (count: number) => `${count.toLocaleString("ko-KR")}건`;
