@@ -1,5 +1,6 @@
 # c2kim harness가 관리하는 파일이다. 머신마다 다른 실행 상태만 Git에서 뺀다.
-# 스토리 기록(active.json·stories/·baselines/)과 하네스 파일(bin/·roles/·*.md)은 커밋한다.
+# 커밋하는 것: 스토리 기록(active.json·stories/·baselines/), 디자인(design/), 프로젝트 설정(qa-env.json·refactor-prompt.md).
+# 하네스 실행 코드와 역할 지침은 프로젝트에 두지 않는다(전역 c2h 엔진, c2h doc NAME).
 # 진행 중 메시지(inbox/)는 커밋하지 않는다. 구현 도중에 머신을 옮길 때는 pause/continue가 중단 브랜치로 함께 옮긴다.
 /.runtime.lock
 /transition.json
@@ -11,6 +12,10 @@
 /context/
 /console/
 /verification/
+# 이 머신의 팀 구성·모델과 설치 기록(엔진 경로). 머신마다 setup이 다시 만든다.
+/layout.json
+/models.json
+/install.json
 # 이 머신에 설치된 외부 스킬 기록(setup·skills 명령이 다시 만든다).
 /design-skills.json
 /web-skills.json
