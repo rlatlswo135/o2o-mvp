@@ -9,7 +9,6 @@ import {
   Badge,
   EmptyState,
   formatAmount,
-  RetryErrorState,
   Skeleton,
   Table,
   TableBody,
@@ -22,6 +21,7 @@ import { a11yStyles } from "@/shared/ui/internal/control-styles.ts";
 
 import { breakpoints } from "../../shared/ui/breakpoints.stylex.ts";
 import { colors, radius } from "../../shared/ui/theme.stylex.ts";
+import { SalesErrorState } from "./sales-error-state.tsx";
 import { salesQueries } from "./sales.api.ts";
 import { formatCount, formatSalesDay, rangeOfMonth } from "./sales.util.ts";
 
@@ -37,8 +37,8 @@ export function SalesOverview({ month }: SalesOverviewProps) {
   if (sales.isPending) return <Loading />;
   if (sales.isError) {
     return (
-      <RetryErrorState
-        message="매출을 불러오지 못했어요."
+      <SalesErrorState
+        month={month}
         onRetry={() => void sales.refetch()}
         retrying={sales.isFetching}
       />
