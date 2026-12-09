@@ -123,17 +123,21 @@ function dayRow(day: SalesDay, today: string): SumRow {
   };
 }
 
-// 두 표 모두 이름 · 건수 · 금액 세 열이다. 숫자 두 열은 내용 폭이라 남는 폭을 첫 열이 가져 두 표의 숫자 열이 맞는다
+// 두 표 모두 이름 · 건수 · 금액 세 열이다. 숫자 두 열은 모든 폭에서 내용 폭이라 남는 폭을 첫 열이 가져
+// 두 표의 숫자 열이 맞는다. 공용 머리글의 width는 1024px 미만에서 auto가 되어 열 폭은 colgroup으로 준다
 function SumTable({ caption, first, rows }: { caption: string; first: string; rows: SumRow[] }) {
   return (
     <Table caption={caption} hideCaption>
+      <colgroup>
+        <col />
+        <col {...stylex.props(styles.numberColumn)} />
+        <col {...stylex.props(styles.numberColumn)} />
+      </colgroup>
       <TableHead>
         <TableRow>
           <TableHeaderCell>{first}</TableHeaderCell>
-          <TableHeaderCell align="end" width="1%">
-            건수
-          </TableHeaderCell>
-          <TableHeaderCell align="end" width="1%">
+          <TableHeaderCell align="end">건수</TableHeaderCell>
+          <TableHeaderCell align="end">
             <span {...stylex.props(styles.amountHead)}>금액</span>
           </TableHeaderCell>
         </TableRow>
@@ -261,6 +265,9 @@ const styles = stylex.create({
     whiteSpace: "normal",
     wordBreak: "keep-all",
     overflowWrap: "anywhere",
+  },
+  numberColumn: {
+    width: "1%",
   },
   // 칸 안쪽 여백을 뺀 폭이라 칸 전체는 128px(1024px 미만 104px) 이상이 된다
   amountHead: {
