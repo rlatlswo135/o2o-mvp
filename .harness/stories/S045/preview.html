@@ -1,0 +1,952 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S045 예약 겹침 알림 — 화면 구성 시안</title>
+<style>
+/*
+ * 디자인 뼈대 — preview.html의 <style> 맨 위에 그대로 붙여 넣어 쓴다.
+ * 이 파일은 프로젝트 소유다. 제품 방향: "촘촘한 목록"(.harness/design/DESIGN.md).
+ *
+ * 규칙
+ * - 색과 글꼴은 아래 역할 변수로만 쓴다. 화면 CSS에 색 값(#hex, rgb)이나 글꼴 이름을 직접 쓰지 않는다.
+ * - 간격·글자 크기·모서리·컨트롤 높이는 아래 단계에서만 고른다. 단계 밖의 값을 만들지 않는다.
+ * - 색은 두 축이다. 바탕 축([data-base])은 바탕·패널·경계·글자·오버레이·그림자를, 포인트 축([data-accent])은 포인트 색 계열만 바꾼다.
+ *   오류·경고·성공은 어느 축에도 속하지 않는다. 간격·크기·모서리는 축과 무관하다.
+ * - 제품 코드의 대응 이름은 client/src/shared/ui/theme.stylex.ts에 있다(대응 표는 DESIGN.md).
+ */
+
+:root {
+  /* 간격: 4의 배수 단계 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* 글자 크기 / 줄 높이: 업무 화면은 xs·sm·md 세 단계만 쓴다 */
+  --text-xs: 12px;   /* 표 머리·보조 설명·안내 */
+  --text-sm: 13px;   /* 본문·표·버튼 */
+  --text-md: 16px;   /* 대화상자 제목·입력 글자(iOS 확대 방지) */
+  --text-lg: 20px;   /* 페이지 제목(h1)만 */
+  --text-xl: 24px;
+  --text-2xl: 32px;  /* 로그인 같은 단독 화면의 큰 제목 */
+  --leading-tight: 1.25;
+  --leading-normal: 1.55;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-bold: 650;
+
+  /* 모서리·경계·그림자 */
+  --radius-sm: 4px;  /* 버튼·입력·배지·메뉴 항목 */
+  --radius-md: 4px;
+  --radius-lg: 8px;  /* 대화상자·토스트·카드 */
+  --border-width: 1px;
+  --shadow-1: none;
+  --shadow-2: 0 8px 24px color-mix(in srgb, var(--color-text) 14%, transparent);  /* 대화상자·토스트만 */
+
+  /* 컨트롤 높이: 1024px 미만(터치)에서는 아래 @media가 키운다 */
+  --control-h: 32px;     /* 버튼 */
+  --control-h-sm: 28px;  /* 표 안 버튼·페이지 크기·페이지 이동 */
+  --input-h: 40px;       /* 입력 */
+  --row-h: 40px;         /* 표 행 */
+  --nav-h: 32px;         /* 메뉴 항목 */
+
+  /* 글꼴 */
+  --font-body: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font-heading: var(--font-body);
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* 바탕 축 — 기본 paper */
+  --color-bg: #f6f6f7;             /* 페이지 바탕·옆 메뉴·표 머리 */
+  --color-surface: #ffffff;        /* 본문 영역·패널·입력 바탕 */
+  --color-surface-2: #eeeef0;      /* 눌린 영역·hover·안내 상자·배지 */
+  --color-border: #dedee2;         /* 구분선·버튼 경계 */
+  --color-border-strong: #8b8b94;  /* 입력 경계(바탕과 3:1 이상) */
+  --color-text: #18181b;
+  --color-text-2: #5a5a63;         /* 보조 글자·자리 표시 */
+  --color-text-3: #8b8b94;         /* 비활성 */
+  --color-overlay: color-mix(in srgb, var(--color-text) 42%, transparent);
+
+  /* 포인트 축 — 기본 indigo */
+  --color-accent: #4b47d6;         /* 주 버튼 채움·활성 메뉴 띠·브랜드 마크·포인트 색 글자 */
+  --color-accent-hover: #413db8;
+  --color-accent-text: #ffffff;    /* 포인트 색 위의 글자 */
+  --color-accent-soft: #e9e8fb;    /* 활성 메뉴 바탕 */
+  --color-focus: var(--color-accent);
+
+  /* 고정 — 축과 무관 */
+  --color-success: #1f6f43;
+  --color-success-soft: #e7f2ea;
+  --color-warning: #8a5200;
+  --color-warning-soft: #fcf1dc;
+  --color-danger: #b3261e;
+  --color-danger-soft: #fdf0ee;
+  --color-danger-border: #f0c3bd;
+}
+
+@media (max-width: 1023px) {
+  :root { --control-h: 40px; --control-h-sm: 36px; --input-h: 44px; --row-h: 48px; --nav-h: 44px; }
+}
+
+/* 바탕 선택지 3개 */
+[data-base="paper"] { --color-bg: #f6f6f7; --color-surface: #ffffff; --color-surface-2: #eeeef0; --color-border: #dedee2; --color-border-strong: #8b8b94; --color-text: #18181b; --color-text-2: #5a5a63; --color-text-3: #8b8b94; }
+[data-base="cream"] { --color-bg: #f7f3ec; --color-surface: #fffdf8; --color-surface-2: #efe8dd; --color-border: #e2d8c9; --color-border-strong: #9a8c7a; --color-text: #231c15; --color-text-2: #655848; --color-text-3: #9a8c7a; }
+[data-base="mist"]  { --color-bg: #eff3f5; --color-surface: #fbfcfd; --color-surface-2: #e3eaee; --color-border: #d2dce2; --color-border-strong: #7f8d99; --color-text: #14202a; --color-text-2: #4d5c69; --color-text-3: #7f8d99; }
+
+/* 포인트 선택지 6개 */
+[data-accent="indigo"]     { --color-accent: #4b47d6; --color-accent-hover: #413db8; --color-accent-text: #ffffff; --color-accent-soft: #e9e8fb; }
+[data-accent="teal"]       { --color-accent: #0b6e69; --color-accent-hover: #095f5a; --color-accent-text: #ffffff; --color-accent-soft: #dcf0ee; }
+[data-accent="terracotta"] { --color-accent: #ad3f1b; --color-accent-hover: #953617; --color-accent-text: #ffffff; --color-accent-soft: #f9e4db; }
+[data-accent="plum"]       { --color-accent: #8c2f6b; --color-accent-hover: #78285c; --color-accent-text: #ffffff; --color-accent-soft: #f5e1ee; }
+[data-accent="forest"]     { --color-accent: #2e6a3c; --color-accent-hover: #285b34; --color-accent-text: #ffffff; --color-accent-soft: #e0efe3; }
+[data-accent="graphite"]   { --color-accent: #2b2e34; --color-accent-hover: #25282d; --color-accent-text: #ffffff; --color-accent-soft: #e6e7ea; }
+
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: var(--weight-normal) var(--text-sm) / var(--leading-normal) var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3 { margin: 0; font-family: var(--font-heading); font-size: var(--text-md); line-height: var(--leading-tight); font-weight: var(--weight-bold); }
+p { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+/*
+ * 시안 확인용 축 전환 — preview.html에 그대로 둔다(제품 화면의 일부가 아니다).
+ * 어두움·넓은 글꼴 테마 대신 포인트×바탕 조합으로 확인한다. 최소한 기본(indigo+paper)과
+ * 대비가 가장 낮은 조합(terracotta+mist)에서 읽히는지 본다.
+ *   <div class="preview-themes">
+ *     <button onclick="document.documentElement.dataset.accent='terracotta'">테라코타</button>
+ *     <button onclick="document.documentElement.dataset.base='mist'">미스트</button>
+ *     <button onclick="delete document.documentElement.dataset.accent; delete document.documentElement.dataset.base">기본</button>
+ *   </div>
+ */
+.preview-themes { position: fixed; right: var(--space-3); bottom: var(--space-3); display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); font-size: var(--text-xs); z-index: 9999; }
+.preview-themes button { padding: var(--space-1) var(--space-2); background: none; border: 0; border-radius: var(--radius-sm); cursor: pointer; color: var(--color-text-2); }
+.preview-themes button:hover { background: var(--color-surface-2); color: var(--color-text); }
+
+
+/* ───── 시안 틀(제품 화면이 아님) ───── */
+::selection { background: var(--color-accent-soft); color: var(--color-text); }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pv-bar { position: sticky; top: 0; z-index: 50; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; padding: var(--space-2) var(--space-4); background: var(--color-surface); border-bottom: var(--border-width) solid var(--color-border); }
+.pv-group { display: flex; align-items: center; gap: var(--space-2); }
+.pv-group > span { color: var(--color-text-2); font-size: var(--text-xs); }
+.pv-seg { display: inline-flex; gap: 2px; padding: var(--space-1); background: var(--color-surface-2); border-radius: var(--radius-sm); }
+.pv-seg button { min-height: 28px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: none; color: var(--color-text-2); font-weight: var(--weight-medium); cursor: pointer; white-space: nowrap; }
+.pv-seg button[aria-pressed="true"] { background: var(--color-surface); color: var(--color-text); font-weight: var(--weight-bold); box-shadow: 0 1px 2px color-mix(in srgb, var(--color-text) 16%, transparent); }
+.pv-note { max-width: 1100px; padding: var(--space-3) var(--space-4); display: grid; gap: 2px; }
+.pv-note p { font-size: var(--text-xs); }
+.pv-note h2 { font-size: var(--text-md); }
+.pv-note p { color: var(--color-text-2); }
+.pv-note p b { color: var(--color-text); font-weight: var(--weight-medium); }
+.stage { padding: 0 var(--space-4) var(--space-8); }
+
+/* ───── 제품 화면 ───── */
+.app { position: relative; display: flex; height: 860px; overflow: hidden; background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); }
+.side { flex: 0 0 208px; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-2); background: var(--color-bg); border-right: var(--border-width) solid var(--color-border); }
+.brand { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-2); font-weight: var(--weight-bold); }
+.brand-mark { width: 16px; height: 16px; border-radius: var(--radius-sm); background: var(--color-accent); }
+.nav { display: flex; flex-direction: column; gap: 2px; }
+.nav-item { display: flex; align-items: center; min-height: var(--nav-h); padding: 0 var(--space-2); border-left: 2px solid transparent; border-radius: var(--radius-sm); color: var(--color-text-2); text-decoration: none; }
+.nav-item:hover { background: var(--color-surface-2); color: var(--color-text); }
+.nav-item.current { background: var(--color-accent-soft); border-left-color: var(--color-accent); color: var(--color-text); font-weight: var(--weight-bold); }
+.side-foot { margin-top: auto; padding: var(--space-2); color: var(--color-text-2); font-size: var(--text-xs); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; }
+.main > * { flex-shrink: 0; }
+
+.page-head { display: flex; align-items: baseline; gap: var(--space-3); min-height: 64px; padding: var(--space-4) var(--space-5); border-bottom: var(--border-width) solid var(--color-border); }
+.page-head h1 { font-size: var(--text-lg); }
+.count { font-weight: var(--weight-medium); white-space: nowrap; }
+.count-ov { color: var(--color-warning); font-weight: var(--weight-bold); }
+.desc { flex: 1; min-width: 0; color: var(--color-text-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.head-btn { align-self: center; margin-left: auto; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--control-h); padding: 0 var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); font-size: var(--text-sm); font-weight: var(--weight-medium); line-height: 1.2; white-space: nowrap; cursor: pointer; transition: background-color 120ms, border-color 120ms, color 120ms; }
+.btn:hover { background: var(--color-surface-2); }
+.btn.primary { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-text); font-weight: var(--weight-bold); }
+.btn.primary:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
+.btn.small { min-height: var(--control-h-sm); padding: 0 var(--space-3); }
+.btn.square { width: var(--control-h); padding: 0; color: var(--color-text-2); }
+.btn:disabled { background: var(--color-surface-2); border-color: var(--color-border); color: var(--color-text-3); cursor: not-allowed; }
+.spinner { display: none; width: 12px; height: 12px; border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: spin 800ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2400ms; } .btn { transition: none; } }
+
+.cond { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding: var(--space-2) var(--space-5); border-bottom: var(--border-width) solid var(--color-border); }
+.cond-left, .cond-right { display: flex; align-items: center; gap: var(--space-2); }
+.cond-right { gap: var(--space-4); }
+.cond-date { width: 152px; height: var(--control-h); font-size: var(--text-sm); }
+.switch { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-text-2); }
+.switch input { accent-color: var(--color-accent); }
+
+.table-wrap { overflow-x: auto; }
+table { width: 100%; min-width: 1010px; border-collapse: collapse; }
+th { height: 32px; padding: 0 var(--space-3); background: var(--color-bg); border-bottom: var(--border-width) solid var(--color-border); color: var(--color-text-2); font-size: var(--text-xs); font-weight: var(--weight-medium); text-align: left; white-space: nowrap; }
+td { height: var(--row-h); padding: var(--space-1) var(--space-3); border-bottom: var(--border-width) solid var(--color-border); vertical-align: middle; }
+th:first-child, td:first-child { padding-left: var(--space-5); }
+th:last-child, td:last-child { padding-right: var(--space-5); }
+th.end, td.end { text-align: right; }
+tbody tr:hover { background: var(--color-bg); }
+.stack { display: flex; flex-direction: column; gap: 2px; padding-block: var(--space-1); }
+.stack.end { align-items: flex-end; }
+.time { font-weight: var(--weight-medium); white-space: nowrap; }
+.time-line { display: inline-flex; align-items: center; gap: var(--space-2); }
+.name { display: block; min-width: 120px; font-weight: var(--weight-medium); word-break: keep-all; overflow-wrap: anywhere; }
+.tail, .sub { color: var(--color-text-2); font-size: var(--text-xs); font-weight: var(--weight-normal); }
+.tail { white-space: nowrap; }
+.t-name { display: block; min-width: 120px; word-break: keep-all; overflow-wrap: anywhere; }
+.names { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.amount { font-weight: var(--weight-medium); white-space: nowrap; }
+.nowrap { white-space: nowrap; }
+.manage { display: inline-flex; justify-content: flex-end; gap: var(--space-2); min-width: 206px; }
+.badges { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+.badge { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 22px; padding: 0 var(--space-2); border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.badge.info { background: var(--color-surface-2); color: var(--color-accent); }
+.badge.success { background: var(--color-success-soft); color: var(--color-success); }
+.badge.warning { background: var(--color-warning-soft); color: var(--color-warning); }
+.ov-word { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--color-warning); font-size: var(--text-xs); font-weight: var(--weight-medium); line-height: 18px; white-space: nowrap; }
+.ico { flex-shrink: 0; }
+
+.items { display: none; margin: 0; padding: 0; list-style: none; }
+.item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: var(--border-width) solid var(--color-border); }
+.item .time { font-weight: var(--weight-bold); line-height: 20px; }
+.item .badges { justify-content: flex-end; }
+.details { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 20px; }
+.details .name { min-width: 0; }
+.item-actions { display: flex; align-self: end; gap: var(--space-2); }
+.item-actions.row { grid-column: 1 / -1; justify-content: flex-end; padding-top: var(--space-1); }
+
+.toast { position: absolute; right: var(--space-5); bottom: var(--space-5); display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); font-weight: 600; }
+.toast-mark { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--color-success-soft); color: var(--color-success); font-size: var(--text-xs); font-weight: 700; }
+
+/* 대화상자 */
+.modal { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: var(--space-5); }
+.overlay { position: absolute; inset: 0; background: var(--color-overlay); }
+.dialog { position: relative; display: flex; flex-direction: column; width: 440px; max-width: 100%; max-height: 100%; background: var(--color-surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-2); overflow: hidden; }
+.d-head { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4) var(--space-4) var(--space-2) var(--space-5); }
+.d-head h2 { line-height: 24px; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: var(--control-h); height: var(--control-h); padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-2); cursor: pointer; }
+.icon-btn:hover { background: var(--color-surface-2); color: var(--color-text); }
+.d-form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.d-body { display: flex; flex-direction: column; flex: 1; gap: var(--space-4); min-height: 0; padding: var(--space-3) var(--space-5) var(--space-5); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--color-border-strong) transparent; }
+.d-foot { display: flex; flex-shrink: 0; flex-direction: column; padding: var(--space-4) var(--space-5); border-top: var(--border-width) solid var(--color-border); }
+.actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+.action { display: flex; flex-direction: column; }
+
+.field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; margin: 0; padding: 0; border: 0; }
+.field > label, .field > legend { display: inline-flex; gap: 2px; padding: 0; font-weight: var(--weight-medium); line-height: 20px; }
+.checks legend { margin-bottom: var(--space-1); }
+.req { color: var(--color-danger); }
+.input { width: 100%; height: var(--input-h); padding: 0 var(--space-3); background: var(--color-surface); border: var(--border-width) solid var(--color-border-strong); border-radius: var(--radius-sm); font-size: var(--text-md); caret-color: var(--color-accent); }
+.hint { color: var(--color-text-2); font-size: var(--text-xs); line-height: 18px; }
+.check-list { border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); }
+.check { display: flex; align-items: center; gap: var(--space-3); min-height: var(--row-h); padding: 0 var(--space-3); border-top: var(--border-width) solid var(--color-border); cursor: pointer; }
+.check:first-child { border-top: 0; }
+.check:hover { background: var(--color-bg); }
+.check.on { background: var(--color-surface-2); }
+.check input { accent-color: var(--color-accent); }
+.c-name { flex: 1; }
+.check.on .c-name { font-weight: var(--weight-medium); }
+.c-min { color: var(--color-text-2); font-variant-numeric: tabular-nums; }
+.check.on .c-min { color: var(--color-text); }
+.date-time { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); align-items: start; }
+.end-box { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--color-surface-2); }
+.end-label { color: var(--color-text-2); font-size: var(--text-xs); font-weight: var(--weight-medium); line-height: 18px; }
+.end-value { font-size: var(--text-md); font-weight: var(--weight-bold); line-height: 24px; }
+.end-hint { color: var(--color-text-2); font-size: var(--text-xs); line-height: 18px; }
+
+/* 겹침 알림 — 공통 글자 */
+.ov-text { display: flex; flex-direction: column; flex: 1; gap: 2px; min-width: 0; }
+.ov-title { font-weight: 600; overflow-wrap: anywhere; }
+.ov-list { display: flex; flex-direction: column; gap: 2px; margin: var(--space-1) 0; padding: 0; list-style: none; }
+.ov-list li { font-weight: var(--weight-medium); overflow-wrap: anywhere; }
+.ov-list .t { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ov-list .more { color: var(--color-text-2); font-size: var(--text-xs); font-weight: var(--weight-normal); }
+.ov-desc { color: var(--color-text-2); font-size: var(--text-xs); }
+
+/* A: 발의 알림(지금의 시트 안 알림과 같은 상자) */
+.notice { display: flex; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-3); padding: 14px var(--space-3) 14px var(--space-4); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); }
+.n-mark { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--color-warning-soft); color: var(--color-warning); font-size: var(--text-xs); font-weight: 700; }
+.notice .ov-text { padding-block: 2px; }
+
+/* B: 종료 예정 상자가 겹침 상자로 바뀐다 */
+[data-variant="b"] .end-box { transition: background-color 160ms ease-out; }
+.end-ov { display: flex; flex-direction: column; gap: 2px; margin-top: var(--space-2); padding-top: var(--space-2); border-top: var(--border-width) solid color-mix(in srgb, var(--color-warning) 28%, transparent); }
+.end-ov .ov-title { display: flex; align-items: flex-start; gap: var(--space-2); color: var(--color-warning); }
+.end-ov .ov-title .ico { margin-top: 3px; }
+.end-ov .ov-list, .end-ov .ov-desc { padding-left: 22px; }
+
+/* C: 머리 아래 고정 띠 */
+.band { display: flex; flex-shrink: 0; align-items: flex-start; gap: var(--space-2); padding: var(--space-3) var(--space-5); background: var(--color-warning-soft); border-block: var(--border-width) solid color-mix(in srgb, var(--color-warning) 28%, transparent); }
+.band .ico { margin-top: 3px; color: var(--color-warning); }
+.band .ov-title { color: var(--color-warning); }
+
+/* 경고색 바탕 위의 보조 글자는 회색 대신 경고색 쪽으로 기울인다 */
+.band .ov-desc, .band .more { color: color-mix(in srgb, var(--color-warning) 45%, var(--color-text)); }
+
+/* ───── 상태 ───── */
+.when-many { display: none; }
+.stage[data-state="many"] .when-many { display: revert; }
+.stage[data-state="many"] ul.when-many { display: flex; }
+.stage[data-state="many"] .when-one { display: none; }
+.stage[data-state="idle"] .ov { display: none; }
+.lbl-idle, .lbl-saving { display: none; }
+.stage[data-state="idle"] .lbl-idle { display: inline; }
+.stage[data-state="idle"] .lbl-ov { display: none; }
+.stage[data-state="saving"] .lbl-saving { display: inline; }
+.stage[data-state="saving"] .lbl-ov { display: none; }
+.stage[data-state="saving"] .submit .spinner { display: inline-block; }
+.stage[data-state="saving"] .submit { cursor: progress; }
+.stage:not([data-state="idle"]) [data-variant="b"] .end-box { background: var(--color-warning-soft); }
+.stage:not([data-state="idle"]) [data-variant="b"] .end-box .end-label,
+.stage:not([data-state="idle"]) [data-variant="b"] .end-box .end-hint,
+.stage:not([data-state="idle"]) [data-variant="b"] .end-box .ov-desc,
+.stage:not([data-state="idle"]) [data-variant="b"] .end-box .more { color: color-mix(in srgb, var(--color-warning) 45%, var(--color-text)); }
+.stage:not([data-state="idle"]) [data-variant="c"] .submit { background: var(--color-surface); border-color: var(--color-warning); color: var(--color-warning); font-weight: var(--weight-medium); }
+.stage:not([data-state="idle"]) [data-variant="c"] .submit:hover { background: var(--color-warning-soft); }
+
+/* 화면: 폼이 열려 있을 때는 아직 저장 전이다 */
+.before { display: none; }
+.stage[data-screen="form"] .new-row, .stage[data-screen="form"] .mark, .stage[data-screen="form"] .after, .stage[data-screen="form"] .toast { display: none; }
+.stage[data-screen="form"] .before { display: inline; }
+.stage[data-screen="list"] .modal { display: none; }
+
+/* ───── 좁은 화면(720px 미만) ───── */
+.stage[data-view="narrow"] { padding-inline: 0; }
+.stage[data-view="narrow"] .app { --control-h: 40px; --control-h-sm: 36px; --input-h: 44px; --row-h: 48px; --nav-h: 44px; flex-direction: column; width: 390px; max-width: 100%; height: 800px; margin-inline: auto; }
+.stage[data-view="narrow"] .side { flex: none; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0; padding: var(--space-2) var(--space-4) 0; border-right: 0; border-bottom: var(--border-width) solid var(--color-border); }
+.stage[data-view="narrow"] .brand { flex: 1; padding: var(--space-1) 0; }
+.stage[data-view="narrow"] .side-foot { order: 1; margin: 0; padding: 0; }
+.stage[data-view="narrow"] .nav { order: 2; flex: 0 0 100%; flex-direction: row; gap: var(--space-1); overflow-x: auto; scrollbar-width: none; }
+.stage[data-view="narrow"] .nav-item { padding: 0 var(--space-3); border-left: 0; border-bottom: 2px solid transparent; border-radius: 0; white-space: nowrap; }
+.stage[data-view="narrow"] .nav-item.current { background: none; border-bottom-color: var(--color-accent); }
+.stage[data-view="narrow"] .page-head { flex-wrap: wrap; align-items: center; row-gap: var(--space-2); padding: var(--space-3) var(--space-4); }
+.stage[data-view="narrow"] .desc { order: 3; flex: 0 0 100%; white-space: normal; }
+.stage[data-view="narrow"] .cond { padding: var(--space-2) var(--space-4); }
+.stage[data-view="narrow"] .cond-right { flex: 1; justify-content: space-between; }
+.stage[data-view="narrow"] .cond-date { width: 148px; }
+.stage[data-view="narrow"] .table-wrap { display: none; }
+.stage[data-view="narrow"] .items { display: block; }
+.stage[data-view="narrow"] .toast { right: var(--space-4); left: var(--space-4); bottom: var(--space-4); }
+.stage[data-view="narrow"] .modal { align-items: flex-end; padding: var(--space-7) 0 0; }
+.stage[data-view="narrow"] .dialog { width: 100%; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.stage[data-view="narrow"] .action { flex: 1 1 0; }
+.stage[data-view="narrow"] .band { padding-inline: var(--space-5); }
+
+</style>
+</head>
+<body>
+<header class="pv-bar">
+  <div class="pv-group"><span>안</span><div class="pv-seg" data-key="v"><button type="button" data-val="a" aria-pressed="false">A 버튼 위 알림</button><button type="button" data-val="b" aria-pressed="false">B 시간 칸 아래</button><button type="button" data-val="c" aria-pressed="false">C 머리 아래 띠</button></div></div>
+  <div class="pv-group"><span>화면</span><div class="pv-seg" data-key="s"><button type="button" data-val="form" aria-pressed="false">예약 폼</button><button type="button" data-val="list" aria-pressed="false">저장 뒤 목록</button></div></div>
+  <div class="pv-group"><span>폼 상태</span><div class="pv-seg" data-key="st"><button type="button" data-val="one" aria-pressed="false">겹침 1건</button><button type="button" data-val="many" aria-pressed="false">겹침 5건</button><button type="button" data-val="idle" aria-pressed="false">알림 전</button><button type="button" data-val="saving" aria-pressed="false">저장 중</button></div></div>
+  <div class="pv-group"><span>폭</span><div class="pv-seg" data-key="view"><button type="button" data-val="wide" aria-pressed="false">넓은 화면</button><button type="button" data-val="narrow" aria-pressed="false">휴대폰</button></div></div>
+</header>
+
+  <div class="pv-note" data-note="a" hidden>
+    <h2>A 버튼 위 알림</h2>
+    <p><b>레퍼런스</b> Square Appointments의 겹침 경고(저장 직전에 알리고 그대로 예약)</p>
+    <p><b>얻는 것</b> 지금 쓰는 시트 안 알림 자리(버튼 줄 바로 위)라 본문을 얼마나 내렸든 항상 보이고, 같은 자리의 버튼을 한 번 더 누르면 끝난다.</p>
+    <p><b>잃는 것</b> 알림이 시작 시각 칸과 떨어져 있고, 휴대폰에서는 발이 높아져 입력 칸이 덜 보인다.</p>
+    <p><b>목록: 상태 칸의 ‘예약’ 딱지 옆에 ‘겹침’ 딱지.</b></p>
+  </div>
+  <div class="pv-note" data-note="b" hidden>
+    <h2>B 시간 칸 아래 알림</h2>
+    <p><b>레퍼런스</b> Fresha 예약 창의 칸 아래 경고(시간을 고른 자리에서 겹침을 알림)</p>
+    <p><b>얻는 것</b> 종료 예정 상자가 겹침 상자로 바뀌어, 내가 잡은 시간과 겹친 상대 시간이 한곳에 붙어 보인다. 바로 위 칸에서 시간을 고치기 쉽다.</p>
+    <p><b>잃는 것</b> 본문 안이라 스크롤 위치에 따라 가려질 수 있다(저장을 누르면 그 자리로 내려 준다).</p>
+    <p><b>목록: 시간 칸의 시간 아래에 경고색 ‘겹침’ 글자.</b></p>
+  </div>
+  <div class="pv-note" data-note="c" hidden>
+    <h2>C 머리 아래 띠 + 낮춘 버튼</h2>
+    <p><b>레퍼런스</b> GitHub 병합 상자의 '그래도 병합'(경고는 위에 고정, 넘어가는 버튼은 채우지 않음)</p>
+    <p><b>얻는 것</b> 실수로 넘기기 가장 어렵다. 띠가 창 맨 위에 고정되고 ‘그래도 저장’은 채움 없는 버튼이 된다.</p>
+    <p><b>잃는 것</b> 일부러 겹치게 잡을 때는 가장 눈에 걸린다. 알림과 버튼이 창의 위아래 끝으로 갈린다.</p>
+    <p><b>목록: 시간 옆에 ‘겹침’ 딱지 + 머리말 건수에 ‘겹침 2건’.</b></p>
+  </div>
+<main class="stage" data-state="one" data-screen="form" data-view="wide">
+
+  <section data-variant="a" aria-label="A 버튼 위 알림">
+    <div class="app">
+      <aside class="side"><div class="brand"><span class="brand-mark" aria-hidden="true"></span>살롱 장부</div><nav class="nav" aria-label="메뉴"><a href="#" class="nav-item current" aria-current="page">예약</a><a href="#" class="nav-item">고객</a><a href="#" class="nav-item">시술</a><a href="#" class="nav-item">담당자</a><a href="#" class="nav-item">매출</a><a href="#" class="nav-item">설정</a></nav><p class="side-foot">로그인 연결 전</p></aside>
+      <div class="main">
+    <div class="page-head">
+      <h1>예약</h1><span class="count"><span class="after">예약 5건</span><span class="before">예약 4건</span></span>
+      <p class="desc">날짜별로 예약을 확인하고 등록·수정·취소하고 결제를 기록해요.</p>
+      <button type="button" class="btn primary head-btn">예약 등록</button>
+    </div>
+    <div class="cond">
+      <div class="cond-left">
+        <button type="button" class="btn square" aria-label="이전 날짜"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg></button>
+        <input class="input cond-date" type="date" value="2026-12-11" aria-label="조회 날짜">
+        <button type="button" class="btn square" aria-label="다음 날짜"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></button>
+        <button type="button" class="btn">오늘</button>
+      </div>
+      <div class="cond-right"><label class="switch"><input type="checkbox"><span>취소 포함</span></label><strong>12월 11일 금요일</strong></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr">12월 11일 예약 목록</caption>
+        <thead><tr><th style="width:152px">시간</th><th>고객</th><th style="width:112px">담당자</th><th>시술</th><th style="width:176px">상태</th><th class="end" style="width:104px">결제</th><th class="end" style="width:248px">관리</th></tr></thead>
+        <tbody><tr class="">
+        <td class="tabular"><span class="time">10:00 – 11:00</span></td>
+        <td><span class="name">김서연<span class="tail tabular"> · 3821</span></span></td>
+        <td>한지우</td>
+        <td><span class="stack"><span class="t-name">젤네일 기본</span><span class="sub">1시간</span></span></td>
+        <td><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span><span class="badge warning mark"><span aria-hidden="true">!</span>겹침</span></span></td>
+        <td class="end"></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></span></td>
+      </tr><tr class="new-row">
+        <td class="tabular"><span class="time">10:30 – 12:00</span></td>
+        <td><span class="name">남궁민서아<span class="tail tabular"> · 0457</span></span></td>
+        <td>한지우</td>
+        <td><span class="stack"><ul class="names"><li class="t-name">젤네일 기본</li><li class="t-name">아트 추가</li></ul><span class="sub">1시간 30분</span></span></td>
+        <td><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span><span class="badge warning mark"><span aria-hidden="true">!</span>겹침</span></span></td>
+        <td class="end"></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></span></td>
+      </tr><tr class="">
+        <td class="tabular"><span class="time">11:00 – 11:30</span></td>
+        <td><span class="name">이하준<span class="tail tabular"> · 9902</span></span></td>
+        <td>박도윤</td>
+        <td><span class="stack"><span class="t-name">손 케어</span><span class="sub">30분</span></span></td>
+        <td><span class="badges"><span class="badge success"><span aria-hidden="true">✓</span>완료</span></span></td>
+        <td class="end"><span class="stack end"><span class="amount tabular">45,000원</span><span class="sub">카드</span></span></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 정정</button></span></td>
+      </tr><tr class="">
+        <td class="tabular"><span class="time">13:00 – 14:00</span></td>
+        <td><span class="name">최유나<span class="tail tabular"> · 1174</span></span></td>
+        <td>한지우</td>
+        <td><span class="stack"><span class="t-name">젤 제거</span><span class="sub">1시간</span></span></td>
+        <td><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span></td>
+        <td class="end"></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></span></td>
+      </tr><tr class="">
+        <td class="tabular"><span class="time">16:30 – 18:00</span></td>
+        <td><span class="name">Alexandria Montgomery-Whitfield<span class="tail tabular"> · 6630</span></span></td>
+        <td>박도윤</td>
+        <td><span class="stack"><ul class="names"><li class="t-name">속눈썹 연장 120모</li><li class="t-name">속눈썹 영양 케어</li></ul><span class="sub">1시간 30분</span></span></td>
+        <td><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span></td>
+        <td class="end"></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></span></td>
+      </tr></tbody>
+      </table>
+    </div>
+    <ul class="items" aria-label="12월 11일 예약 목록"><li class="item ">
+        <span class="time tabular">10:00 – 11:00</span><span class="badges"><span class="badge warning mark"><span aria-hidden="true">!</span>겹침</span><span class="badge info"><span aria-hidden="true">•</span>예약</span></span>
+        <div class="details">
+          <span class="name">김서연<span class="sub tabular"> · 3821 · 담당 한지우</span></span>
+          <span>젤네일 기본 <span class="sub nowrap">1시간</span></span>
+          
+        </div>
+        <div class="item-actions row"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></div>
+      </li><li class="item new-row">
+        <span class="time tabular">10:30 – 12:00</span><span class="badges"><span class="badge warning mark"><span aria-hidden="true">!</span>겹침</span><span class="badge info"><span aria-hidden="true">•</span>예약</span></span>
+        <div class="details">
+          <span class="name">남궁민서아<span class="sub tabular"> · 0457 · 담당 한지우</span></span>
+          <span>젤네일 기본 · 아트 추가 <span class="sub nowrap">1시간 30분</span></span>
+          
+        </div>
+        <div class="item-actions row"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></div>
+      </li><li class="item ">
+        <span class="time tabular">11:00 – 11:30</span><span class="badges"><span class="badge success"><span aria-hidden="true">✓</span>완료</span></span>
+        <div class="details">
+          <span class="name">이하준<span class="sub tabular"> · 9902 · 담당 박도윤</span></span>
+          <span>손 케어 <span class="sub nowrap">30분</span></span>
+          <span><span class="amount tabular">45,000원</span><span class="sub"> · 카드</span></span>
+        </div>
+        <div class="item-actions "><button type="button" class="btn small">결제 정정</button></div>
+      </li><li class="item ">
+        <span class="time tabular">13:00 – 14:00</span><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span>
+        <div class="details">
+          <span class="name">최유나<span class="sub tabular"> · 1174 · 담당 한지우</span></span>
+          <span>젤 제거 <span class="sub nowrap">1시간</span></span>
+          
+        </div>
+        <div class="item-actions row"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></div>
+      </li><li class="item ">
+        <span class="time tabular">16:30 – 18:00</span><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span>
+        <div class="details">
+          <span class="name">Alexandria Montgomery-Whitfield<span class="sub tabular"> · 6630 · 담당 박도윤</span></span>
+          <span>속눈썹 연장 120모 · 속눈썹 영양 케어 <span class="sub nowrap">1시간 30분</span></span>
+          
+        </div>
+        <div class="item-actions row"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></div>
+      </li></ul>
+    <div class="toast" role="status"><span class="toast-mark" aria-hidden="true">✓</span>예약을 등록했어요.</div></div>
+      <div class="modal">
+    <div class="overlay"></div>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt-a">
+      <div class="d-head">
+        <h2 id="dt-a">예약 등록</h2>
+        <button type="button" class="icon-btn" aria-label="예약 등록 닫기"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+      </div>
+      
+      <form class="d-form" onsubmit="return false" novalidate>
+        <div class="d-body">
+          <div class="field">
+            <label for="cu-a">고객<span class="req" aria-hidden="true">*</span></label>
+            <select id="cu-a" class="input"><option>남궁민서아 · 010-2204-0457</option><option>김서연 · 010-5512-3821</option></select>
+            <p class="hint">동명이인은 전화번호로 구분해요.</p>
+          </div>
+          <div class="field">
+            <label for="st-a">담당자<span class="req" aria-hidden="true">*</span></label>
+            <select id="st-a" class="input" data-invalidate><option>한지우</option><option>박도윤</option></select>
+          </div>
+          <fieldset class="field checks">
+            <legend>시술<span class="req" aria-hidden="true">*</span></legend>
+            <div class="check-list">
+              <label class="check on"><input type="checkbox" checked data-invalidate><span class="c-name">젤네일 기본</span><span class="c-min">1시간</span></label>
+              <label class="check on"><input type="checkbox" checked data-invalidate><span class="c-name">아트 추가</span><span class="c-min">30분</span></label>
+              <label class="check"><input type="checkbox" data-invalidate><span class="c-name">손 케어</span><span class="c-min">30분</span></label>
+            </div>
+          </fieldset>
+          <div class="date-time">
+            <div class="field">
+              <label for="da-a">날짜<span class="req" aria-hidden="true">*</span></label>
+              <input id="da-a" class="input" type="date" value="2026-12-11" data-invalidate>
+            </div>
+            <div class="field">
+              <label for="ti-a">시작 시각<span class="req" aria-hidden="true">*</span></label>
+              <input id="ti-a" class="input js-time" type="time" step="60" value="10:30" data-invalidate>
+              <p class="hint">분 단위로 입력해요.</p>
+            </div>
+          </div>
+          <div class="end-box">
+            <p class="end-label">종료 예정</p>
+            <p class="end-value tabular"><span class="when-one">12:00</span><span class="when-many">01:40</span> · 1시간 30분</p>
+            <p class="end-hint">젤네일 기본 1시간 + 아트 추가 30분</p>
+            
+          </div>
+        </div>
+        <div class="d-foot">
+          <div class="ov notice" role="status"><span class="n-mark" aria-hidden="true">!</span><div class="ov-text"><p class="ov-title"><span class="when-one">한지우 담당자의 다른 예약과 시간이 겹쳐요.</span><span class="when-many">한지우 담당자의 다른 예약 5건과 시간이 겹쳐요.</span></p>
+  <ul class="ov-list when-one">
+    <li><span class="t">10:00–11:00</span> 김서연</li>
+  </ul>
+  <ul class="ov-list when-many">
+    <li><span class="t"><span class="d">12월 10일</span> 23:30–00:40</span> 박지호</li>
+    <li><span class="t">00:30–01:00</span> 이도현</li>
+    <li><span class="t">01:00–02:00</span> 황보예린</li>
+    <li class="more">외 2건</li>
+  </ul><p class="ov-desc">시간이나 담당자를 바꾸면 다시 확인해요.</p></div></div>
+          <div class="actions">
+            <div class="action"><button type="button" class="btn js-close">닫기</button></div>
+            <div class="action"><button type="submit" class="btn primary submit"><span class="spinner" aria-hidden="true"></span><span class="lbl-idle">예약 등록</span><span class="lbl-ov">그래도 저장</span><span class="lbl-saving">저장 중</span></button></div>
+          </div>
+        </div>
+      </form>
+    </div></div>
+    </div>
+  </section>
+
+  <section data-variant="b" aria-label="B 시간 칸 아래 알림">
+    <div class="app">
+      <aside class="side"><div class="brand"><span class="brand-mark" aria-hidden="true"></span>살롱 장부</div><nav class="nav" aria-label="메뉴"><a href="#" class="nav-item current" aria-current="page">예약</a><a href="#" class="nav-item">고객</a><a href="#" class="nav-item">시술</a><a href="#" class="nav-item">담당자</a><a href="#" class="nav-item">매출</a><a href="#" class="nav-item">설정</a></nav><p class="side-foot">로그인 연결 전</p></aside>
+      <div class="main">
+    <div class="page-head">
+      <h1>예약</h1><span class="count"><span class="after">예약 5건</span><span class="before">예약 4건</span></span>
+      <p class="desc">날짜별로 예약을 확인하고 등록·수정·취소하고 결제를 기록해요.</p>
+      <button type="button" class="btn primary head-btn">예약 등록</button>
+    </div>
+    <div class="cond">
+      <div class="cond-left">
+        <button type="button" class="btn square" aria-label="이전 날짜"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg></button>
+        <input class="input cond-date" type="date" value="2026-12-11" aria-label="조회 날짜">
+        <button type="button" class="btn square" aria-label="다음 날짜"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></button>
+        <button type="button" class="btn">오늘</button>
+      </div>
+      <div class="cond-right"><label class="switch"><input type="checkbox"><span>취소 포함</span></label><strong>12월 11일 금요일</strong></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr">12월 11일 예약 목록</caption>
+        <thead><tr><th style="width:152px">시간</th><th>고객</th><th style="width:112px">담당자</th><th>시술</th><th style="width:112px">상태</th><th class="end" style="width:104px">결제</th><th class="end" style="width:248px">관리</th></tr></thead>
+        <tbody><tr class="">
+        <td class="tabular"><span class="stack"><span class="time">10:00 – 11:00</span><span class="ov-word mark"><svg class="ico" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75v3.75M8 11.1v.15"/></svg>겹침</span></span></td>
+        <td><span class="name">김서연<span class="tail tabular"> · 3821</span></span></td>
+        <td>한지우</td>
+        <td><span class="stack"><span class="t-name">젤네일 기본</span><span class="sub">1시간</span></span></td>
+        <td><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span></td>
+        <td class="end"></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></span></td>
+      </tr><tr class="new-row">
+        <td class="tabular"><span class="stack"><span class="time">10:30 – 12:00</span><span class="ov-word mark"><svg class="ico" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75v3.75M8 11.1v.15"/></svg>겹침</span></span></td>
+        <td><span class="name">남궁민서아<span class="tail tabular"> · 0457</span></span></td>
+        <td>한지우</td>
+        <td><span class="stack"><ul class="names"><li class="t-name">젤네일 기본</li><li class="t-name">아트 추가</li></ul><span class="sub">1시간 30분</span></span></td>
+        <td><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span></td>
+        <td class="end"></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></span></td>
+      </tr><tr class="">
+        <td class="tabular"><span class="time">11:00 – 11:30</span></td>
+        <td><span class="name">이하준<span class="tail tabular"> · 9902</span></span></td>
+        <td>박도윤</td>
+        <td><span class="stack"><span class="t-name">손 케어</span><span class="sub">30분</span></span></td>
+        <td><span class="badges"><span class="badge success"><span aria-hidden="true">✓</span>완료</span></span></td>
+        <td class="end"><span class="stack end"><span class="amount tabular">45,000원</span><span class="sub">카드</span></span></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 정정</button></span></td>
+      </tr><tr class="">
+        <td class="tabular"><span class="time">13:00 – 14:00</span></td>
+        <td><span class="name">최유나<span class="tail tabular"> · 1174</span></span></td>
+        <td>한지우</td>
+        <td><span class="stack"><span class="t-name">젤 제거</span><span class="sub">1시간</span></span></td>
+        <td><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span></td>
+        <td class="end"></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></span></td>
+      </tr><tr class="">
+        <td class="tabular"><span class="time">16:30 – 18:00</span></td>
+        <td><span class="name">Alexandria Montgomery-Whitfield<span class="tail tabular"> · 6630</span></span></td>
+        <td>박도윤</td>
+        <td><span class="stack"><ul class="names"><li class="t-name">속눈썹 연장 120모</li><li class="t-name">속눈썹 영양 케어</li></ul><span class="sub">1시간 30분</span></span></td>
+        <td><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span></td>
+        <td class="end"></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></span></td>
+      </tr></tbody>
+      </table>
+    </div>
+    <ul class="items" aria-label="12월 11일 예약 목록"><li class="item ">
+        <span class="time-line"><span class="time tabular">10:00 – 11:00</span><span class="ov-word mark"><svg class="ico" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75v3.75M8 11.1v.15"/></svg>겹침</span></span><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span>
+        <div class="details">
+          <span class="name">김서연<span class="sub tabular"> · 3821 · 담당 한지우</span></span>
+          <span>젤네일 기본 <span class="sub nowrap">1시간</span></span>
+          
+        </div>
+        <div class="item-actions row"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></div>
+      </li><li class="item new-row">
+        <span class="time-line"><span class="time tabular">10:30 – 12:00</span><span class="ov-word mark"><svg class="ico" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75v3.75M8 11.1v.15"/></svg>겹침</span></span><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span>
+        <div class="details">
+          <span class="name">남궁민서아<span class="sub tabular"> · 0457 · 담당 한지우</span></span>
+          <span>젤네일 기본 · 아트 추가 <span class="sub nowrap">1시간 30분</span></span>
+          
+        </div>
+        <div class="item-actions row"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></div>
+      </li><li class="item ">
+        <span class="time-line"><span class="time tabular">11:00 – 11:30</span></span><span class="badges"><span class="badge success"><span aria-hidden="true">✓</span>완료</span></span>
+        <div class="details">
+          <span class="name">이하준<span class="sub tabular"> · 9902 · 담당 박도윤</span></span>
+          <span>손 케어 <span class="sub nowrap">30분</span></span>
+          <span><span class="amount tabular">45,000원</span><span class="sub"> · 카드</span></span>
+        </div>
+        <div class="item-actions "><button type="button" class="btn small">결제 정정</button></div>
+      </li><li class="item ">
+        <span class="time-line"><span class="time tabular">13:00 – 14:00</span></span><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span>
+        <div class="details">
+          <span class="name">최유나<span class="sub tabular"> · 1174 · 담당 한지우</span></span>
+          <span>젤 제거 <span class="sub nowrap">1시간</span></span>
+          
+        </div>
+        <div class="item-actions row"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></div>
+      </li><li class="item ">
+        <span class="time-line"><span class="time tabular">16:30 – 18:00</span></span><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span>
+        <div class="details">
+          <span class="name">Alexandria Montgomery-Whitfield<span class="sub tabular"> · 6630 · 담당 박도윤</span></span>
+          <span>속눈썹 연장 120모 · 속눈썹 영양 케어 <span class="sub nowrap">1시간 30분</span></span>
+          
+        </div>
+        <div class="item-actions row"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></div>
+      </li></ul>
+    <div class="toast" role="status"><span class="toast-mark" aria-hidden="true">✓</span>예약을 등록했어요.</div></div>
+      <div class="modal">
+    <div class="overlay"></div>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt-b">
+      <div class="d-head">
+        <h2 id="dt-b">예약 등록</h2>
+        <button type="button" class="icon-btn" aria-label="예약 등록 닫기"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+      </div>
+      
+      <form class="d-form" onsubmit="return false" novalidate>
+        <div class="d-body">
+          <div class="field">
+            <label for="cu-b">고객<span class="req" aria-hidden="true">*</span></label>
+            <select id="cu-b" class="input"><option>남궁민서아 · 010-2204-0457</option><option>김서연 · 010-5512-3821</option></select>
+            <p class="hint">동명이인은 전화번호로 구분해요.</p>
+          </div>
+          <div class="field">
+            <label for="st-b">담당자<span class="req" aria-hidden="true">*</span></label>
+            <select id="st-b" class="input" data-invalidate><option>한지우</option><option>박도윤</option></select>
+          </div>
+          <fieldset class="field checks">
+            <legend>시술<span class="req" aria-hidden="true">*</span></legend>
+            <div class="check-list">
+              <label class="check on"><input type="checkbox" checked data-invalidate><span class="c-name">젤네일 기본</span><span class="c-min">1시간</span></label>
+              <label class="check on"><input type="checkbox" checked data-invalidate><span class="c-name">아트 추가</span><span class="c-min">30분</span></label>
+              <label class="check"><input type="checkbox" data-invalidate><span class="c-name">손 케어</span><span class="c-min">30분</span></label>
+            </div>
+          </fieldset>
+          <div class="date-time">
+            <div class="field">
+              <label for="da-b">날짜<span class="req" aria-hidden="true">*</span></label>
+              <input id="da-b" class="input" type="date" value="2026-12-11" data-invalidate>
+            </div>
+            <div class="field">
+              <label for="ti-b">시작 시각<span class="req" aria-hidden="true">*</span></label>
+              <input id="ti-b" class="input js-time" type="time" step="60" value="10:30" data-invalidate>
+              <p class="hint">분 단위로 입력해요.</p>
+            </div>
+          </div>
+          <div class="end-box">
+            <p class="end-label">종료 예정</p>
+            <p class="end-value tabular"><span class="when-one">12:00</span><span class="when-many">01:40</span> · 1시간 30분</p>
+            <p class="end-hint">젤네일 기본 1시간 + 아트 추가 30분</p>
+            <div class="ov end-ov" role="status"><p class="ov-title"><svg class="ico" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75v3.75M8 11.1v.15"/></svg><span><span class="when-one">한지우 담당자의 다른 예약과 시간이 겹쳐요.</span><span class="when-many">한지우 담당자의 다른 예약 5건과 시간이 겹쳐요.</span></span></p>
+  <ul class="ov-list when-one">
+    <li><span class="t">10:00–11:00</span> 김서연</li>
+  </ul>
+  <ul class="ov-list when-many">
+    <li><span class="t"><span class="d">12월 10일</span> 23:30–00:40</span> 박지호</li>
+    <li><span class="t">00:30–01:00</span> 이도현</li>
+    <li><span class="t">01:00–02:00</span> 황보예린</li>
+    <li class="more">외 2건</li>
+  </ul><p class="ov-desc">시간이나 담당자를 바꾸면 다시 확인해요. 겹친 채로 두려면 그래도 저장을 눌러주세요.</p></div>
+          </div>
+        </div>
+        <div class="d-foot">
+          
+          <div class="actions">
+            <div class="action"><button type="button" class="btn js-close">닫기</button></div>
+            <div class="action"><button type="submit" class="btn primary submit"><span class="spinner" aria-hidden="true"></span><span class="lbl-idle">예약 등록</span><span class="lbl-ov">그래도 저장</span><span class="lbl-saving">저장 중</span></button></div>
+          </div>
+        </div>
+      </form>
+    </div></div>
+    </div>
+  </section>
+
+  <section data-variant="c" aria-label="C 머리 아래 띠 + 낮춘 버튼">
+    <div class="app">
+      <aside class="side"><div class="brand"><span class="brand-mark" aria-hidden="true"></span>살롱 장부</div><nav class="nav" aria-label="메뉴"><a href="#" class="nav-item current" aria-current="page">예약</a><a href="#" class="nav-item">고객</a><a href="#" class="nav-item">시술</a><a href="#" class="nav-item">담당자</a><a href="#" class="nav-item">매출</a><a href="#" class="nav-item">설정</a></nav><p class="side-foot">로그인 연결 전</p></aside>
+      <div class="main">
+    <div class="page-head">
+      <h1>예약</h1><span class="count"><span class="after">예약 5건</span><span class="before">예약 4건</span><span class="count-ov mark"> · 겹침 2건</span></span>
+      <p class="desc">날짜별로 예약을 확인하고 등록·수정·취소하고 결제를 기록해요.</p>
+      <button type="button" class="btn primary head-btn">예약 등록</button>
+    </div>
+    <div class="cond">
+      <div class="cond-left">
+        <button type="button" class="btn square" aria-label="이전 날짜"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg></button>
+        <input class="input cond-date" type="date" value="2026-12-11" aria-label="조회 날짜">
+        <button type="button" class="btn square" aria-label="다음 날짜"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg></button>
+        <button type="button" class="btn">오늘</button>
+      </div>
+      <div class="cond-right"><label class="switch"><input type="checkbox"><span>취소 포함</span></label><strong>12월 11일 금요일</strong></div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <caption class="sr">12월 11일 예약 목록</caption>
+        <thead><tr><th style="width:184px">시간</th><th>고객</th><th style="width:112px">담당자</th><th>시술</th><th style="width:112px">상태</th><th class="end" style="width:104px">결제</th><th class="end" style="width:248px">관리</th></tr></thead>
+        <tbody><tr class="">
+        <td class="tabular"><span class="time-line"><span class="time">10:00 – 11:00</span><span class="badge warning mark"><span aria-hidden="true">!</span>겹침</span></span></td>
+        <td><span class="name">김서연<span class="tail tabular"> · 3821</span></span></td>
+        <td>한지우</td>
+        <td><span class="stack"><span class="t-name">젤네일 기본</span><span class="sub">1시간</span></span></td>
+        <td><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span></td>
+        <td class="end"></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></span></td>
+      </tr><tr class="new-row">
+        <td class="tabular"><span class="time-line"><span class="time">10:30 – 12:00</span><span class="badge warning mark"><span aria-hidden="true">!</span>겹침</span></span></td>
+        <td><span class="name">남궁민서아<span class="tail tabular"> · 0457</span></span></td>
+        <td>한지우</td>
+        <td><span class="stack"><ul class="names"><li class="t-name">젤네일 기본</li><li class="t-name">아트 추가</li></ul><span class="sub">1시간 30분</span></span></td>
+        <td><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span></td>
+        <td class="end"></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></span></td>
+      </tr><tr class="">
+        <td class="tabular"><span class="time">11:00 – 11:30</span></td>
+        <td><span class="name">이하준<span class="tail tabular"> · 9902</span></span></td>
+        <td>박도윤</td>
+        <td><span class="stack"><span class="t-name">손 케어</span><span class="sub">30분</span></span></td>
+        <td><span class="badges"><span class="badge success"><span aria-hidden="true">✓</span>완료</span></span></td>
+        <td class="end"><span class="stack end"><span class="amount tabular">45,000원</span><span class="sub">카드</span></span></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 정정</button></span></td>
+      </tr><tr class="">
+        <td class="tabular"><span class="time">13:00 – 14:00</span></td>
+        <td><span class="name">최유나<span class="tail tabular"> · 1174</span></span></td>
+        <td>한지우</td>
+        <td><span class="stack"><span class="t-name">젤 제거</span><span class="sub">1시간</span></span></td>
+        <td><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span></td>
+        <td class="end"></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></span></td>
+      </tr><tr class="">
+        <td class="tabular"><span class="time">16:30 – 18:00</span></td>
+        <td><span class="name">Alexandria Montgomery-Whitfield<span class="tail tabular"> · 6630</span></span></td>
+        <td>박도윤</td>
+        <td><span class="stack"><ul class="names"><li class="t-name">속눈썹 연장 120모</li><li class="t-name">속눈썹 영양 케어</li></ul><span class="sub">1시간 30분</span></span></td>
+        <td><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span></td>
+        <td class="end"></td>
+        <td class="end"><span class="manage"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></span></td>
+      </tr></tbody>
+      </table>
+    </div>
+    <ul class="items" aria-label="12월 11일 예약 목록"><li class="item ">
+        <span class="time-line"><span class="time tabular">10:00 – 11:00</span><span class="badge warning mark"><span aria-hidden="true">!</span>겹침</span></span><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span>
+        <div class="details">
+          <span class="name">김서연<span class="sub tabular"> · 3821 · 담당 한지우</span></span>
+          <span>젤네일 기본 <span class="sub nowrap">1시간</span></span>
+          
+        </div>
+        <div class="item-actions row"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></div>
+      </li><li class="item new-row">
+        <span class="time-line"><span class="time tabular">10:30 – 12:00</span><span class="badge warning mark"><span aria-hidden="true">!</span>겹침</span></span><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span>
+        <div class="details">
+          <span class="name">남궁민서아<span class="sub tabular"> · 0457 · 담당 한지우</span></span>
+          <span>젤네일 기본 · 아트 추가 <span class="sub nowrap">1시간 30분</span></span>
+          
+        </div>
+        <div class="item-actions row"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></div>
+      </li><li class="item ">
+        <span class="time-line"><span class="time tabular">11:00 – 11:30</span></span><span class="badges"><span class="badge success"><span aria-hidden="true">✓</span>완료</span></span>
+        <div class="details">
+          <span class="name">이하준<span class="sub tabular"> · 9902 · 담당 박도윤</span></span>
+          <span>손 케어 <span class="sub nowrap">30분</span></span>
+          <span><span class="amount tabular">45,000원</span><span class="sub"> · 카드</span></span>
+        </div>
+        <div class="item-actions "><button type="button" class="btn small">결제 정정</button></div>
+      </li><li class="item ">
+        <span class="time-line"><span class="time tabular">13:00 – 14:00</span></span><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span>
+        <div class="details">
+          <span class="name">최유나<span class="sub tabular"> · 1174 · 담당 한지우</span></span>
+          <span>젤 제거 <span class="sub nowrap">1시간</span></span>
+          
+        </div>
+        <div class="item-actions row"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></div>
+      </li><li class="item ">
+        <span class="time-line"><span class="time tabular">16:30 – 18:00</span></span><span class="badges"><span class="badge info"><span aria-hidden="true">•</span>예약</span></span>
+        <div class="details">
+          <span class="name">Alexandria Montgomery-Whitfield<span class="sub tabular"> · 6630 · 담당 박도윤</span></span>
+          <span>속눈썹 연장 120모 · 속눈썹 영양 케어 <span class="sub nowrap">1시간 30분</span></span>
+          
+        </div>
+        <div class="item-actions row"><button type="button" class="btn small">결제 기록</button><button type="button" class="btn small">수정</button><button type="button" class="btn small">예약 취소</button></div>
+      </li></ul>
+    <div class="toast" role="status"><span class="toast-mark" aria-hidden="true">✓</span>예약을 등록했어요.</div></div>
+      <div class="modal">
+    <div class="overlay"></div>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dt-c">
+      <div class="d-head">
+        <h2 id="dt-c">예약 등록</h2>
+        <button type="button" class="icon-btn" aria-label="예약 등록 닫기"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+      </div>
+      <div class="ov band" role="status"><svg class="ico" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.75v3.75M8 11.1v.15"/></svg><div class="ov-text"><p class="ov-title"><span class="when-one">한지우 담당자의 다른 예약과 시간이 겹쳐요.</span><span class="when-many">한지우 담당자의 다른 예약 5건과 시간이 겹쳐요.</span></p>
+  <ul class="ov-list when-one">
+    <li><span class="t">10:00–11:00</span> 김서연</li>
+  </ul>
+  <ul class="ov-list when-many">
+    <li><span class="t"><span class="d">12월 10일</span> 23:30–00:40</span> 박지호</li>
+    <li><span class="t">00:30–01:00</span> 이도현</li>
+    <li><span class="t">01:00–02:00</span> 황보예린</li>
+    <li class="more">외 2건</li>
+  </ul><p class="ov-desc">시작 시각이나 담당자를 바꾸면 다시 확인해요.</p></div></div>
+      <form class="d-form" onsubmit="return false" novalidate>
+        <div class="d-body">
+          <div class="field">
+            <label for="cu-c">고객<span class="req" aria-hidden="true">*</span></label>
+            <select id="cu-c" class="input"><option>남궁민서아 · 010-2204-0457</option><option>김서연 · 010-5512-3821</option></select>
+            <p class="hint">동명이인은 전화번호로 구분해요.</p>
+          </div>
+          <div class="field">
+            <label for="st-c">담당자<span class="req" aria-hidden="true">*</span></label>
+            <select id="st-c" class="input" data-invalidate><option>한지우</option><option>박도윤</option></select>
+          </div>
+          <fieldset class="field checks">
+            <legend>시술<span class="req" aria-hidden="true">*</span></legend>
+            <div class="check-list">
+              <label class="check on"><input type="checkbox" checked data-invalidate><span class="c-name">젤네일 기본</span><span class="c-min">1시간</span></label>
+              <label class="check on"><input type="checkbox" checked data-invalidate><span class="c-name">아트 추가</span><span class="c-min">30분</span></label>
+              <label class="check"><input type="checkbox" data-invalidate><span class="c-name">손 케어</span><span class="c-min">30분</span></label>
+            </div>
+          </fieldset>
+          <div class="date-time">
+            <div class="field">
+              <label for="da-c">날짜<span class="req" aria-hidden="true">*</span></label>
+              <input id="da-c" class="input" type="date" value="2026-12-11" data-invalidate>
+            </div>
+            <div class="field">
+              <label for="ti-c">시작 시각<span class="req" aria-hidden="true">*</span></label>
+              <input id="ti-c" class="input js-time" type="time" step="60" value="10:30" data-invalidate>
+              <p class="hint">분 단위로 입력해요.</p>
+            </div>
+          </div>
+          <div class="end-box">
+            <p class="end-label">종료 예정</p>
+            <p class="end-value tabular"><span class="when-one">12:00</span><span class="when-many">01:40</span> · 1시간 30분</p>
+            <p class="end-hint">젤네일 기본 1시간 + 아트 추가 30분</p>
+            
+          </div>
+        </div>
+        <div class="d-foot">
+          
+          <div class="actions">
+            <div class="action"><button type="button" class="btn js-close">닫기</button></div>
+            <div class="action"><button type="submit" class="btn primary submit"><span class="spinner" aria-hidden="true"></span><span class="lbl-idle">예약 등록</span><span class="lbl-ov">그래도 저장</span><span class="lbl-saving">저장 중</span></button></div>
+          </div>
+        </div>
+      </form>
+    </div></div>
+    </div>
+  </section>
+</main>
+<div class="preview-themes">
+  <button type="button" onclick="document.documentElement.dataset.accent='terracotta';document.documentElement.dataset.base='mist'">테라코타+미스트</button>
+  <button type="button" onclick="document.documentElement.dataset.accent='teal';document.documentElement.dataset.base='cream'">틸+크림</button>
+  <button type="button" onclick="delete document.documentElement.dataset.accent;delete document.documentElement.dataset.base">기본</button>
+</div>
+<script>
+(function () {
+  var stage = document.querySelector(".stage");
+  var params = new URLSearchParams(location.search);
+  var state = {
+    v: (params.get("v") || "a").toLowerCase().charAt(0),
+    s: params.get("s") || "form",
+    st: params.get("st") || "one",
+    view: params.get("view") || (window.innerWidth < 720 ? "narrow" : "wide"),
+  };
+  if (!/^[abc]$/.test(state.v)) state.v = "a";
+  if (params.get("accent")) document.documentElement.dataset.accent = params.get("accent");
+  if (params.get("base")) document.documentElement.dataset.base = params.get("base");
+
+  function render() {
+    document.querySelectorAll("[data-variant]").forEach(function (el) { el.hidden = el.dataset.variant !== state.v; });
+    document.querySelectorAll("[data-note]").forEach(function (el) { el.hidden = el.dataset.note !== state.v; });
+    stage.dataset.screen = state.s;
+    stage.dataset.state = state.st;
+    stage.dataset.view = state.view;
+    document.querySelectorAll(".js-time").forEach(function (el) { el.value = state.st === "many" ? "00:10" : "10:30"; });
+    document.querySelectorAll(".js-close").forEach(function (el) { el.disabled = state.st === "saving"; });
+    document.querySelectorAll(".pv-seg").forEach(function (segEl) {
+      segEl.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.val === state[segEl.dataset.key])); });
+    });
+    // B는 알림이 본문 안에 있어, 저장을 누르면 그 자리로 내려 준다
+    if (state.s === "form" && state.st !== "idle") {
+      var body = document.querySelector('[data-variant="' + state.v + '"] .d-body');
+      if (body) body.scrollTop = state.v === "b" ? body.scrollHeight : 0;
+    }
+  }
+  document.querySelectorAll(".pv-seg button").forEach(function (b) {
+    b.addEventListener("click", function () { state[b.parentElement.dataset.key] = b.dataset.val; render(); });
+  });
+  // 알림을 본 뒤 담당자·시술·날짜·시작 시각을 바꾸면 확인이 무효가 되어 알림이 사라진다
+  document.querySelectorAll("[data-invalidate]").forEach(function (el) {
+    el.addEventListener("change", function () { if (state.st !== "idle") { state.st = "idle"; stage.dataset.state = "idle"; document.querySelectorAll('.pv-seg[data-key="st"] button').forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.val === "idle")); }); } });
+  });
+  document.querySelectorAll(".submit").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (state.st === "idle") { state.st = "one"; } else if (state.st !== "saving") { state.s = "list"; }
+      render();
+    });
+  });
+  render();
+})();
+</script>
+</body>
+</html>

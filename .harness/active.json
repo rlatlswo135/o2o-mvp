@@ -1,11 +1,8 @@
 {
-  "story": "S053",
-  "story_hash": "db34ade049aeebb6b91a982aebd822ba20b92475a52fe6f694e36c8a4af8ed75",
-  "phase": "done",
-  "note": "사용자 완료 확인: QA 완료 조건 1~4 blocked(검증 환경)는 한계로 기록 · 지적 0건 · vp check·test 243·build 통과",
-  "completion": {
-    "message_id": "20261209T092158561000Z-1a1d1469a475",
-    "consolidation_required": true
-  },
-  "updated": "2026-12-09T09:21:58.561Z"
+  "story": "S045",
+  "story_hash": "124ac362757b8b287ea1000398acadfb7005b8a7c545c74c767d2043877b0211",
+  "planning_from": "20261209T092158561000Z-1a1d1469a475",
+  "phase": "planning",
+  "note": "계획 검토 반영",
+  "updated": "2026-12-10T05:44:11.719Z"
 }
